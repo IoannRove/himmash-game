@@ -98,12 +98,12 @@
     {
       "mimeType": "image/jpeg",
       "name": "wooden_crate_02_diff",
-      "uri": "textures/wooden_crate_02_diff_1k.jpg"
+      "uri": "textures/wooden_crate_02_diff_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
       "name": "wooden_crate_02_metal-wooden_crate_02_rough",
-      "uri": "textures/wooden_crate_02_arm_1k.jpg"
+      "uri": "textures/wooden_crate_02_arm_1k.webp"
     }
   ],
   "accessors": [

@@ -75,12 +75,12 @@
     {
       "mimeType": "image/jpeg",
       "name": "painted_wooden_bench_diff",
-      "uri": "textures/painted_wooden_bench_diff_1k.jpg"
+      "uri": "textures/painted_wooden_bench_diff_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
       "name": "painted_wooden_bench_rough",
-      "uri": "textures/painted_wooden_bench_arm_1k.jpg"
+      "uri": "textures/painted_wooden_bench_arm_1k.webp"
     }
   ],
   "accessors": [
