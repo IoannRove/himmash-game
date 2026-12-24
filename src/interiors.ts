@@ -1,0 +1,1 @@
+export { createInteriors } from './rooms'
