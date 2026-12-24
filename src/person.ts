@@ -3,7 +3,7 @@ import { CABINS, type CarKind } from './car'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import type { Snow } from './snow'
-import { LOOK } from './looks'
+import { air, LOOK } from './looks'
 
 const base = `${import.meta.env.BASE_URL}people/`
 const loader = new GLTFLoader()
@@ -777,7 +777,7 @@ puff.setAttribute('spot', spot)
 puff.setAttribute('drift', drift)
 const now = { value: 0 }
 const vapour = new THREE.Points(puff, new THREE.ShaderMaterial({
-  uniforms: { now, tint: { value: new THREE.Color(...LOOK.fog).lerp(new THREE.Color(0.62, 0.64, 0.7), 0.7) }, high: { value: 760 } }, transparent: true, depthWrite: false,
+  uniforms: { now, tint: air.uVapour, high: { value: 760 } }, transparent: true, depthWrite: false,
   vertexShader: `
     attribute vec4 spot; attribute vec3 drift; uniform float now, high; varying float vAge; varying float vSeed;
     void main(){
@@ -911,7 +911,7 @@ export class Person {
     if (scene.children.length > 1) this.animate(0, 0)
   }
 
-  sit(car: { kind: CarKind; near: THREE.Group; steer: number }, side = 1) {
+  sit(car: { kind: CarKind; near: THREE.Group; steer: number; grip?: THREE.Vector3; helm?: { at: THREE.Vector3; lean: number; size: number } }, side = 1) {
     const c = CABINS[car.kind]
     const [x, hip, z] = [side * (c.drive ?? 0.36), c.floor + 0.3, c.seat - 0.1]
     const bone = (name: string) => this.group.getObjectByName(`Bip01_${name}`)!
@@ -933,8 +933,8 @@ export class Person {
         b.quaternion.premultiply(own.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), angle)).multiply(own))
       }
       for (const [s, way] of [['L', 1], ['R', -1]] as const) {
-        aim(bone(`${s}_Thigh`), bone(`${s}_Calf`), V(way * 0.13, 0.12, 1).normalize())
-        aim(bone(`${s}_Calf`), bone(`${s}_Foot`), V(way * 0.02, -0.72, 0.66).normalize())
+        aim(bone(`${s}_Thigh`), bone(`${s}_Calf`), (car.grip ? V(way * (side > 0 ? 0.24 : 0.5), 0.3, 0.95) : V(way * 0.13, 0.12, 1)).normalize())
+        aim(bone(`${s}_Calf`), bone(`${s}_Foot`), (car.grip ? V(0, -0.97, 0.15) : V(way * 0.02, -0.72, 0.66)).normalize())
         aim(bone(`${s}_Foot`), bone(`${s}_Toe0`), V(way * 0.12, 0.1, 1).normalize())
       }
       const seat = bone('L_Thigh').getWorldPosition(new THREE.Vector3()).add(bone('R_Thigh').getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5)
@@ -945,11 +945,12 @@ export class Person {
       car.near.add(this.group)
       this.group.updateWorldMatrix(true, true)
     } else if (side < 0) return
-    const wheel = new THREE.Vector3(x, c.dash - 0.02, c.front - 0.56)
+    const { lean, size } = car.helm ?? { lean: car.grip ? 0.42 : -0.42, size: 0.18 }
+    const wheel = car.helm?.at ?? car.grip ?? new THREE.Vector3(x, c.dash - 0.02, c.front - 0.56)
     const turned = car.near.getWorldQuaternion(new THREE.Quaternion())
     for (const { arm, fore, hand, tip, way } of this.hands) {
       const a = Math.PI / 2 - way * 1.25 - (car.steer / 0.62) * 1.7
-      const to = side > 0 ? V(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0).applyAxisAngle(V(1, 0, 0), -0.42).add(wheel).add(V(0, 0.01, -0.05)) : V(x + way * 0.13, hip + 0.15, z + 0.4)
+      const to = side > 0 ? V(Math.cos(a) * size, Math.sin(a) * size, 0).applyAxisAngle(V(1, 0, 0), -lean).add(wheel).add(car.helm ? V(way * 0.02, -0.009, -0.073) : V(0, 0.01, -0.05)) : V(x + way * 0.13, hip + 0.15, z + 0.4)
       car.near.localToWorld(to)
       const [from, elbow, wrist] = [arm, fore, hand].map((b) => b.getWorldPosition(new THREE.Vector3()))
       const [upper, lower] = [from.distanceTo(elbow), elbow.distanceTo(wrist)]
@@ -961,7 +962,7 @@ export class Person {
       down.addScaledVector(line, -down.dot(line)).normalize()
       aim(arm, fore, line.clone().multiplyScalar(Math.cos(bend)).addScaledVector(down, Math.sin(bend)))
       aim(fore, hand, to.clone().sub(fore.getWorldPosition(new THREE.Vector3())).normalize())
-      aim(hand, tip, V(-way * 0.35, side > 0 ? 0.45 : -0.2, 1).normalize().applyQuaternion(turned))
+      aim(hand, tip, V(-way * 0.35, car.helm ? 0.6 : side > 0 ? 0.45 : -0.2, 1).normalize().applyQuaternion(turned))
     }
   }
 

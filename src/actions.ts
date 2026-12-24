@@ -1,6 +1,6 @@
 import type * as THREE from 'three'
 
-export type Action = { at: THREE.Vector3; label: string; reach: number; run: () => void; ready?: () => boolean }
+export type Action = { at: THREE.Vector3; label: string; reach: number; run: () => void; ready?: () => boolean; aboard?: boolean }
 export const actions: Action[] = []
 export type Room = { name: string; door: [number, number]; face: number; entry: THREE.Vector3; yaw: number; step?: number }
 

@@ -676,7 +676,7 @@ async function material() {
           }
         } else if (vRole < 1.5 || (vRole > 5.5 && vRole < 6.5)) {
           diffuseColor.rgb = vec3(0.03, 0.035, 0.04);
-          float lit = step(0.0, vAcc.w);
+          float lit = step(0.0, vAcc.w) * step(fract(vOwn.y * 91.7), uHour.y);
           float own = mod(abs(vAcc.w) - 1.0, 32.0);
           vec2 pane = vec2(fract(vOwn.y * 57.3) < 0.5 ? 1.0 - vIn.x : vIn.x, vIn.y);
           vec3 mood = (0.7 + 0.5 * fract(vOwn.y * 41.3)) * (fract(vOwn.y * 13.7) < 0.24 ? vec3(0.86, 0.97, 1.08) : vec3(1.04, 0.97, 0.86));
@@ -774,7 +774,7 @@ export async function createFacades(scene: THREE.Scene) {
     mesh.receiveShadow = true
     mesh.boundingSphere = tiles.reduce((all, { sphere }) => all.union(sphere), tiles[0].sphere.clone())
     scene.add(mesh)
-    pools.push({ mesh, twin: null, m, c: null, tiles, reach: 620, from: -1e9, shown: [], casts: true, ids, first })
+    pools.push({ mesh, m, c: null, tiles, reach: 620, from: -1e9, shown: [], casts: true, ids, first })
     return { list, reach: NEAR, fine: build(module(kind, true), Math.min(list.length, 2600)) }
   })
   for (const { fine } of groups) for (const part of [fine.instanceMatrix, ...['iWall', 'iAccent', 'iAt'].map((name) => fine.geometry.getAttribute(name) as THREE.BufferAttribute)]) part.setUsage(THREE.DynamicDrawUsage)

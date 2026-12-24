@@ -94,7 +94,7 @@ export function createChurch(scene: THREE.Scene, world: RAPIER.World) {
           float far2 = dot(way, way);
           glare += max(dot(facing3, way) / sqrt(far2) * 0.96 + 0.04, 0.0) * uFlood[i].w / (far2 + 9.0);
         }
-        totalEmissiveRadiance += diffuseColor.rgb * glare * vec3(1.0, 0.76, 0.48) * 0.3;`)
+        totalEmissiveRadiance += diffuseColor.rgb * glare * vec3(1.0, 0.76, 0.48) * 0.3 * uHour.x;`)
     }
     return material
   }

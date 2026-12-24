@@ -7,7 +7,7 @@ import { LOOK } from './looks'
 import { PARK_CLEAR } from './park'
 import { lamps as lights } from './lamps'
 import { yardPlace, yardPoint } from './yard'
-import { height, slope, within } from './terrain'
+import { along, height, SLIDE, slope, within } from './terrain'
 import land from './land.json'
 import { dkPoint } from './dk'
 import { signTexture } from './buildings'
@@ -201,7 +201,7 @@ export function switchSignals(time: number) {
 
 export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Ground, renderer: THREE.WebGLRenderer) {
   const spots: Record<string, THREE.Matrix4[]> = { birch: [], poplar: [], aspen: [], spruce: [], bush: [] }
-  const clear = [[-190, 186, 7], [-182, 188, 7], [-174, 190, 7], [-234, 116, 7], [-226, 118, 7], [-218, 120, 7], [-166, 238, 9], [-210, 172, 9], [-229, 102, 9], [-219, 43, 9], [0, 181, 9], [8, 189, 9], [-9, 174, 8], [112, 104, 6], ...STOPS.map(([x, z]) => [x, z, 4.5]), ...PARK_CLEAR]
+  const clear = [...SLIDE.map(({ x, z }) => [x, z, 3.7]), [-190, 186, 7], [-182, 188, 7], [-174, 190, 7], [-234, 116, 7], [-226, 118, 7], [-218, 120, 7], [-166, 238, 9], [-210, 172, 9], [-229, 102, 9], [-219, 43, 9], [0, 181, 9], [8, 189, 9], [-9, 174, 8], [112, 104, 6], [-203, 748, 5], [-206, 743.5, 4], [-208.5, 739, 3], ...STOPS.map(([x, z]) => [x, z, 4.5]), ...PARK_CLEAR]
   const paths = map.roads.filter((r) => ['footway', 'path', 'steps'].includes(r.kind)).flatMap((r) => r.pts.slice(1).map((b, i) => [r.pts[i][0], r.pts[i][1], b[0], b[1], Math.max(r.width / 2 + 0.6, 1.7)]))
   const taken: [number, number][] = []
   const nearby = new Map<string, number[][]>()
@@ -393,7 +393,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
         const off = swap * (r.width / 2 + 0.9) * (ground.at(a[0] + d[0] * next - d[1] * (r.width / 2 + 0.9), a[1] + d[1] * next + d[0] * (r.width / 2 + 0.9)) & 5 ? -1 : 1)
         const x = a[0] + d[0] * next - d[1] * off
         const z = a[1] + d[1] * next + d[0] * off
-        if (!within(x, z, 6) || ground.at(x, z) & 5 || lamps.some((m) => Math.hypot(m.elements[12] - x, m.elements[14] - z) < (main ? 20 : 24))) continue
+        if (!within(x, z, 6) || along(x, z).gap < 6 || ground.at(x, z) & 5 || lamps.some((m) => Math.hypot(m.elements[12] - x, m.elements[14] - z) < (main ? 20 : 24))) continue
         if (LOOK.homes && Math.hypot(x - yardPoint(0, 10).x, z - yardPoint(0, 10).z) < 24) continue
         gap = main ? (r.oneway ? 32 : 23) : 38
         lamps.push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(d[1], -d[0]) + (off < 0 ? Math.PI : 0)), new THREE.Vector3(1, 1, 1)))
@@ -407,6 +407,13 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     const p = dkPoint(u, v)
     lamps.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.58), new THREE.Vector3(1, 0.85, 1)))
     world.createCollider(RAPIER.ColliderDesc.cylinder(4, 0.16).setTranslation(p.x, 4, p.z))
+  }
+  for (const [s, side] of [[37, -6], [84, 6.5]]) {
+    const [p, q] = [SLIDE[s], SLIDE[s + 1]]
+    const at = new THREE.Vector3(p.x - (q.z - p.z) * side, 0, p.z + (q.x - p.x) * side)
+    at.y = height(at.x, at.z)
+    lamps.push(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(p.x - at.x, p.z - at.z)), new THREE.Vector3(1, 0.8, 1)))
+    world.createCollider(RAPIER.ColliderDesc.cylinder(4, 0.16).setTranslation(at.x, at.y + 4, at.z))
   }
   for (const m of lamps) lights.push({ at: new THREE.Vector3(0, 8.6, 1.95).applyMatrix4(m), power: 230, reach: 34, tone: [1, 0.62, 0.32] })
   const pole = mergeGeometries([
@@ -624,7 +631,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     for (let k = 0; k < count; k++) {
       const s = ((k + 0.5) / count) * len
       const [x, z] = [a[0] + d[0] * s, a[1] + d[1] * s]
-      if (!within(x, z, 6) || own.some(([ox, oz, r]) => Math.hypot(ox - x, oz - z) < r) || ground.at(x, z) & 7 || (ground.at(x + d[0] * 1.2, z + d[1] * 1.2) | ground.at(x - d[0] * 1.2, z - d[1] * 1.2)) & 2) continue
+      if (!within(x, z, 6) || along(x, z).gap < 8 || own.some(([ox, oz, r]) => Math.hypot(ox - x, oz - z) < r) || ground.at(x, z) & 7 || (ground.at(x + d[0] * 1.2, z + d[1] * 1.2) | ground.at(x - d[0] * 1.2, z - d[1] * 1.2)) & 2) continue
       const lean = turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), slope(x, z, d[0], d[1])))
       const tall = kind === 'fence' ? 1.7 : kind === 'wall' ? 2.2 : 0.9
       spans[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z), z), lean, new THREE.Vector3(len / count / 2.5, 1, 1)))

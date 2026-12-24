@@ -140,7 +140,7 @@ export function createInzhenernaya(scene: THREE.Scene, world: RAPIER.World) {
   for (const [line, side] of [[SOUTHWARD, 1], [NORTHWARD, 1], [NORTHWARD.slice(2, 7), -1]] as const) walk(line as number[][], 2.5, (cx, cz, d, width) => {
     const off = side * 5.7
     const [x, z] = [cx + d[1] * off, cz - d[0] * off]
-    if (roads.some((r) => gap(x, z, r) < (r.foot ? 1.7 : r.half + 1.25))) return
+    if (roads.some((r) => gap(x, z, r) < (r.foot ? 3.4 : r.half + 1.25))) return
     const turn = new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(-d[1], d[0])).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(height(x + d[0], z + d[1]) - height(x - d[0], z - d[1]), 2)))
     spans.push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) + 0.44, z), turn, new THREE.Vector3(width / 2.5, 1, 1)))
     world.createCollider(RAPIER.ColliderDesc.cuboid(width / 2, 0.5, 0.05).setTranslation(x, height(x, z) + 0.5, z).setRotation(turn))
@@ -189,11 +189,14 @@ export function createInzhenernaya(scene: THREE.Scene, world: RAPIER.World) {
   const seat = mergeGeometries([...[-0.85, 0.85].flatMap((x) => [bar([x, 0, -0.2], [x, 0.45, -0.2], 0.07, GRAPHITE), bar([x, 0, 0.2], [x, 0.45, 0.2], 0.07, GRAPHITE), bar([x, 0.45, -0.22], [x, 0.98, -0.36], 0.06, GRAPHITE)]), ...[-0.15, 0, 0.15].map((z) => tinted(new THREE.BoxGeometry(2.1, 0.05, 0.12).translate(0, 0.48, z), 0x3b2c24)), ...[0.68, 0.84, 0.98].map((y) => tinted(new THREE.BoxGeometry(2.1, 0.11, 0.04).translate(0, y, -0.2 - y * 0.16), 0x3b2c24))])
   const bin = mergeGeometries([tinted(new THREE.BoxGeometry(0.44, 0.5, 0.36).translate(0, 0.42, 0), 0x2f7d46), tinted(new THREE.BoxGeometry(0.5, 0.05, 0.42).translate(0, 0.68, 0), 0x276a3b), ...[-0.2, 0.2].map((x) => tinted(new THREE.BoxGeometry(0.04, 0.72, 0.04).translate(x, 0.34, 0), GRAPHITE))])
   const [seats, bins]: THREE.Matrix4[][] = [[], []]
+  const open = (x: number, z: number) => !roads.some((r) => r.foot && gap(x, z, r) < 1.9)
   walk([[709, -505], [653, -586], [591, -681]], 27, (x, z, d) => {
+    if (!open(x + d[1] * 2.2, z - d[0] * 2.2)) return
     seats.push(place(x + d[1] * 2.2, z - d[0] * 2.2, Math.atan2(-d[1], d[0])))
     bins.push(place(x + d[1] * 2.2 + d[0] * 1.7, z - d[0] * 2.2 + d[1] * 1.7, Math.atan2(-d[1], d[0])))
   })
   walk([[772, -418], [782, -405], [798, -365], [816, -322], [829, -285], [849, -237]], 24, (x, z, d) => {
+    if (!open(x - d[1] * 2.2, z + d[0] * 2.2)) return
     seats.push(place(x - d[1] * 2.2, z + d[0] * 2.2, Math.atan2(d[1], -d[0])))
     bins.push(place(x - d[1] * 2.2 + d[0] * 1.7, z + d[0] * 2.2 + d[1] * 1.7, Math.atan2(d[1], -d[0])))
   })
@@ -349,6 +352,8 @@ export function createInzhenernaya(scene: THREE.Scene, world: RAPIER.World) {
     risalit(e, e.len / 2 - 3.3, e.len / 2 + 3.3, 3, tint, false, true)
     doorway(e, e.len / 2, 0.36, 1.4, id === 52244935 ? 0xdedbd2 : 0x6a4a35)
     if (id === 52244935) balcony(e, e.len / 2, 3.25, 0.3, 1.5, 0.55)
+    if (id === 52244935) box('steel', e.m, [3.3, 0.6, 0.14], [e.len / 2, 3.12, 0.99], 0x163a86)
+    if (id === 52244935) board(e.m, 3.24, 0.54, [e.len / 2, 3.12, 1.065], signTexture('ПОЛИЦИЯ', '#1b469e', '#ffffff', 960, 160))
     flight(e, e.len / 2, 0.32, 3)
     light(e.m, [e.len / 2, 2.9, 1.2], 9, 9, [1, 0.88, 0.66])
   }

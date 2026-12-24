@@ -139,6 +139,7 @@ export function createCourts(scene: THREE.Scene, world: RAPIER.World, ground: Re
   for (const spot of kiosks) if (spot) lamps.push({ at: new THREE.Vector3(spot[0] - 2.4, height(spot[0], spot[1]) + 2.6, spot[1]), power: 90, reach: 13, tone: [1, 0.86, 0.66] })
   settle('station', -243, 122, 0.3, [2.5, 1.6, 1.8])
   settle('station', -158, 206, 1.8, [2.5, 1.6, 1.8])
+  for (const k of [-2.55, 2.55]) put('station', 80.7 + k * 0.955, 486.9 - k * 0.296, 0.3 + Math.PI, [2.5, 1.6, 1.8])
   settle('bins', -215, 152, 0.2, [3.2, 1.1, 1.3])
   settle('bins', -186, 60, 1.6, [3.2, 1.1, 1.3])
   if (snow) for (const [x, z, k] of [[-252, 97, 1.5], [-230, 210, 1.7], [-212, 250, 1.4], [-262, 142, 1.3], [-256, 22, 1.5], [-206, 298, 1.6]]) {

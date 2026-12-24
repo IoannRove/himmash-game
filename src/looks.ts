@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 type RGB = [number, number, number]
-type Look = {
+export type Look = {
   sun: RGB; light: RGB; power: number; env: number; hemi: [RGB, RGB, number]
   horizon: [RGB, RGB]; mid: [RGB, RGB]; top: RGB; clouds: [number, number]; cloud: [RGB, RGB, RGB]; glow: number; disc: number
   fog: RGB; haze: number; exposure: number; bloom: number; windows: number; lamps: number; flakes: boolean
@@ -46,5 +46,25 @@ export const LOOKS: Record<string, Look> = {
 
 LOOKS.autumn = { ...LOOKS.yard, bare: true, flakes: false, exposure: 1.3 }
 
-export const LOOK = LOOKS[new URLSearchParams(location.search).get('look') ?? 'yard'] ?? LOOKS.yard
+const asked = new URLSearchParams(location.search).get('look')
+export const LIVE = !asked
+export const LOOK = LOOKS[asked ?? 'yard'] ?? LOOKS.yard
 export const rgb = (c: RGB) => new THREE.Color(...c)
+
+export const night = { value: LOOK.lamps ? 1 : 0 }
+export const hour = { x: 1, y: 1 }
+export const air = {
+  uHour: { value: hour }, uTone: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uToward: { value: new THREE.Color() }, uSunWay: { value: new THREE.Vector2() }, uHaze: { value: 0 },
+  uPlume: { value: new THREE.Color() }, uWarm: { value: new THREE.Color() }, uVapour: { value: new THREE.Color() },
+}
+export function breathe(look: Pick<Look, 'fog' | 'horizon' | 'sun' | 'haze'>) {
+  air.uTone.value.setRGB(...look.fog)
+  air.uAway.value.setRGB(...look.horizon[0])
+  air.uToward.value.setRGB(...look.horizon[1])
+  air.uSunWay.value.set(look.sun[0], look.sun[2]).normalize()
+  air.uHaze.value = look.haze * 0.3
+  air.uPlume.value.setRGB(...look.fog).multiplyScalar(2.6).add(new THREE.Color(0.06, 0.05, 0.046))
+  air.uWarm.value.setRGB(...look.fog).multiplyScalar(0.6).add(new THREE.Color(0.24, 0.15, 0.1))
+  air.uVapour.value.setRGB(...look.fog).lerp(new THREE.Color(0.62, 0.64, 0.7), 0.7)
+}
+breathe(LOOK)

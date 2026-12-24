@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { photo } from './facade'
 import { lamps } from './lamps'
-import { LOOK } from './looks'
+import { air, LOOK } from './looks'
 import { album } from './rooms/kit'
 import map from './map.json'
 import { Person } from './person'
@@ -1166,10 +1166,9 @@ export async function createFactory(scene: THREE.Scene, world: RAPIER.World) {
   steam.setAttribute('puff', new THREE.Float32BufferAttribute(tops.flatMap((p, k) => Array.from({ length: PUFFS }, (_, i) => [i / PUFFS, roll(i + k * 40), p.w]).flat()), 3))
   const clock = { value: 0 }
   const lens = { value: 1 }
-  const fog = new THREE.Color(...LOOK.fog)
   const plume = new THREE.Points(steam, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { clock, lens, tint: { value: fog.clone().multiplyScalar(2.6).add(new THREE.Color(0.06, 0.05, 0.046)) }, warm: { value: fog.clone().multiplyScalar(0.6).add(new THREE.Color(0.24, 0.15, 0.1)) } },
+    uniforms: { clock, lens, tint: air.uPlume, warm: air.uWarm },
     vertexShader: `
       attribute vec3 puff; uniform float clock, lens; varying float vA, vTurn, vAge;
       void main(){

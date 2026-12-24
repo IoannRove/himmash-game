@@ -3,93 +3,32 @@ import map from './map.json'
 import type { Snow } from './snow'
 import { SNOW_GLSL } from './snow'
 import { LOOK } from './looks'
+import { ROAD_FACE, ROAD_GLSL } from './road'
+import { weather } from './weather'
 import { yardPoint } from './yard'
-import { HALF, height, MAP_UV, MID, POND, RIVER, slope, WATER, within } from './terrain'
+import { HALF, height, MAP_UV, MID, POND, RIVER, WATER, within } from './terrain'
 import land from './land.json'
 import { scatter, STOPS } from './props'
 
 const SIZE = 5120
 const BANKS = 4800
 const OUTER = 1700
+const DAM = [[-85.4, 591.7], [-98, 609.8], [-110.6, 627.8]]
 
-const RELIEF_GLSL = `
-vec3 relief(vec3 p, float h){
-  vec3 dx = dFdx(p), dy = dFdy(p);
-  float hx = dFdx(h), hy = dFdy(h);
-  float area = dx.x * dy.z - dx.z * dy.x;
-  vec2 way = vec2(hx * dy.z - hy * dx.z, hy * dx.x - hx * dy.x) / (abs(area) < 1e-9 ? 1e-9 : area);
-  return vec3(-way.x, 0.0, -way.y) / max(1.0, length(way) / 1.4);
-}`
-
-const WINTER = `
-          vec4 plan = texture2D(uMask, muv);
-          vec2 run = texture2D(uWay, muv).rg;
-          vec2 t = press(p);
-          float half0 = plan.b * 7.97;
-          float wander = run.y + (n1.r - 0.5) * 0.7;
-          float a = abs(wander);
-          float gap = abs(run.y) - half0;
-          float street = step(0.5, half0) * (1.0 - smoothstep(0.3, 1.0, gap));
-          float busy = smoothstep(3.0, 4.4, half0) * street;
-          float junction = plan.a * street;
-          float first = 0.78 + 0.57 * smoothstep(3.3, 4.0, half0);
-          float tyre = exp(-pow((a - first) / 0.4, 2.0)) + exp(-pow((a - first - 1.45) / 0.42, 2.0)) * smoothstep(2.6, 3.4, half0) * (0.45 + 0.55 * busy);
-          tyre = mix(min(tyre, 1.0) * street, 0.75 * busy, junction * 0.7);
-          float torn = smoothstep(1.3, 1.9, length(vec2(dFdx(run.x), dFdy(run.x))) / max(max(length(dFdx(p)), length(dFdy(p))), 1e-4));
-          vec4 long1 = mix(texture2D(uNoise, vec2(run.x / 61.0, wander / 7.0)), texture2D(uNoise, p / 21.0), torn);
-          vec4 long2 = mix(texture2D(uNoise, vec2(run.x / 17.0, wander / 3.3) + 0.37), texture2D(uNoise, p / 7.7 + 0.37), torn);
-          vec3 lumps = texture2D(uTar, p / 1.45 + 0.21).rgb;
-          float level = mix(1.08, 0.5, busy) - tyre * mix(0.42, 0.55, busy) + (exp(-a * a * 4.0) * 0.12 - exp(-run.y * run.y * 22.0) * 0.52) * busy * (1.0 - junction) + smoothstep(half0 - 1.3, half0 - 0.05, abs(run.y)) * 0.62 * busy * (1.0 - junction * 0.6);
-          float grainy = (long1.g - 0.5) * 1.5 + (long2.g - 0.5) * 0.9 + (n2.g - 0.5) * 0.5 + (lumps.b - 0.4) * 0.38 + (tar.g - 0.45) * 0.3;
-          float amount = level + grainy - t.r * 0.3 * busy + t.g * 0.12;
-          float soft = 0.07 + smoothstep(15.0, 130.0, far) * 0.3;
-          float thick = smoothstep(0.5 - soft, 0.5 + soft, amount);
-          float film = smoothstep(-0.05, 0.55, amount) * (1.0 - t.r * 0.5);
-          float grit = smoothstep(0.52, 0.8, tar.g);
-          float bed = mix(texture2D(uTar, vec2(wander / 3.3, run.x / 4.3)).r, texture2D(uTar, p / 3.8).r, torn);
-          bed = mix(max(bed, 0.33), bed, smoothstep(0.5, 0.6, n1.g));
-          float close = 1.0 - smoothstep(20.0, 45.0, far);
-          vec2 slab = vec2(run.x / 9.0, (run.y + 20.0) / 2.3);
-          vec2 spot = floor(slab);
-          vec2 luck = fract(sin(vec2(dot(spot, vec2(127.1, 311.7)), dot(spot, vec2(269.5, 183.3)))) * 43758.5);
-          vec2 rim = abs(fract(slab) - 0.5 - (luck - 0.5) * 0.3) * vec2(9.0, 2.3) - vec2(0.6 + luck.x * 2.2, 0.35 + luck.y * 0.5);
-          float seam = max(rim.x, rim.y) + (n2.g - 0.5) * 0.22;
-          float patched = step(0.8, fract(luck.x * 7.0 + luck.y * 3.0)) * street * (1.0 - junction) * (1.0 - torn);
-          vec3 asphalt = vec3(0.088, 0.084, 0.082) * (0.35 + 1.55 * bed);
-          asphalt *= mix(1.0, 0.68, patched * (1.0 - smoothstep(-0.02, 0.02, seam)));
-          asphalt *= 1.0 - 0.4 * patched * (1.0 - smoothstep(0.015, 0.04, abs(seam))) * close;
-          float joint = abs(fract(run.x / 13.0 + (n2.r - 0.5) * 0.09) - 0.5) * 13.0;
-          asphalt *= 1.0 - 0.55 * (1.0 - smoothstep(0.015, 0.05, joint)) * street * step(0.42, n1.b) * close * (1.0 - torn);
-          float paint = step(4.1, half0) * (1.0 - smoothstep(0.065, 0.09, abs(run.y))) * step(fract(run.x / 9.0), 0.5) * smoothstep(0.36, 0.54, long2.g * 0.6 + tar.g * 0.45) * (1.0 - junction) * (1.0 - torn);
-          asphalt = mix(asphalt, vec3(0.2, 0.185, 0.165) * (0.55 + 0.9 * tar.g), film * (0.35 + 0.4 * long1.b));
-          asphalt = mix(asphalt, vec3(0.42, 0.41, 0.38), paint * 0.85);
-          asphalt *= 1.0 - 0.16 * smoothstep(0.1, 0.48, amount) * (1.0 - thick);
-          float fresh = clamp(0.62 - busy * 0.42 + (n1.b - 0.5) * 1.3 + (amount - 0.9) * 0.5 - tyre * 0.5 * (1.0 - busy), 0.0, 1.0);
-          vec3 crust = mix(vec3(0.29, 0.272, 0.25), vec3(0.6, 0.6, 0.61), fresh) * (0.5 + 0.55 * lumps.b + 0.5 * flake.r);
-          crust = mix(vec3(0.19, 0.178, 0.165) * (0.6 + 0.8 * lumps.b), crust, smoothstep(0.42, 0.85, amount + (lumps.b - 0.4) * 0.35));
-          crust *= 1.0 - grit * 0.35;
-          crust *= 1.0 - (1.0 - busy) * (tyre * 0.3 * smoothstep(0.35, 0.6, long2.g) + t.r * 0.22);
-          float shelf = exp(-max(gap, 0.0) * 0.55) * step(0.5, half0) * (0.35 + 0.65 * smoothstep(2.0, 4.0, half0));
-          float splash = shelf * smoothstep(0.25, 0.75, n2.g * 0.6 + n1.r * 0.3 + lumps.b * 0.3);
-          white = mix(white, vec3(0.36, 0.335, 0.31) * (0.55 + 0.9 * lumps.b), splash * 0.8);
-          trodden = mix(vec3(0.34, 0.32, 0.3), vec3(0.6, 0.6, 0.61), smoothstep(0.3, 0.7, n2.r * 0.45 + n1.g * 0.45 + lumps.b * 0.15)) * (0.55 + 0.6 * flake.r) * (1.0 - grit * 0.3);
-          vec3 col = mix(mix(white, trodden, walk), mix(asphalt, crust, thick), road);
-          float lump = road * thick * (0.35 + 0.65 * lumps.b) * mix(0.022, 0.016, busy) + road * (1.0 - thick) * bed * 0.0025 + (walk * 0.005 + splash * 0.03 * (1.0 - road)) * lumps.b;
-          gWet = road * (1.0 - thick) * (1.0 - film * 0.6);
-          gRough = mix(0.88, 0.6, gWet);
-`
-
-const SHEEN = `#include <lights_fragment_end>
+const GLARE = `#include <lights_fragment_end>
           if (gWet > 0.01 && uLampKey.w >= 0.0) {
-            vec2 sheenUv = ${MAP_UV.replace('p -', 'vW.xz -')};
-            vec4 glow = texture2D(uLampMap, sheenUv);
-            if (glow.r > 0.001) {
-              vec3 toEye = normalize(cameraPosition - vW);
-              vec3 toLamp = normalize(vec3(glow.g, 0.0, glow.b) / glow.r * 1.2 + vec3(0.0, 0.45, 0.0));
-              vec3 upward = inverseTransformDirection(normal, viewMatrix);
-              float shine = pow(max(dot(normalize(toEye + toLamp), upward), 0.0), 14.0) * (0.03 + 0.5 * pow(1.0 - max(toEye.y, 0.0), 4.0));
-              reflectedLight.indirectSpecular += texture2D(uLampTone, sheenUv).rgb * vec3(1.0, 0.88, 0.78) * glow.r * shine * gWet * 0.5;
+            vec3 toEye = normalize(cameraPosition - vW);
+            vec3 upward = inverseTransformDirection(normal, viewMatrix);
+            vec3 away = reflect(-toEye, normalize(vec3(upward.x * 0.35, 1.0, upward.z * 0.35)));
+            vec3 streaks = vec3(0.0);
+            for (int i = 0; i < 6; i++) {
+              vec2 under = vW.xz + away.xz / max(away.y, 0.035) * 7.0 * (0.5 + 0.24 * float(i));
+              vec2 underUv = ${MAP_UV.replace('p -', 'under -')};
+              vec4 glow = texture2D(uLampMap, underUv);
+              float right = 1.0 - min(length(glow.gb) / max(glow.r, 0.001) * 1.5, 1.0);
+              streaks += texture2D(uLampTone, underUv).rgb * glow.r * right * right * right * (1.0 - 0.13 * abs(float(i) - 2.0));
             }
+            reflectedLight.indirectSpecular += streaks * vec3(1.0, 0.86, 0.72) * (0.02 + 0.98 * pow(1.0 - max(toEye.y, 0.0), 5.0)) * gWet * uHour.x * gGlare;
           }`
 
 function paint(half: number, size: number) {
@@ -170,7 +109,7 @@ const side = 2 * HALF
 const streets = map.roads.filter((r) => !['footway', 'path', 'steps'].includes(r.kind))
 
 function survey() {
-  const way = new Float32Array(side * side * 2)
+  const way = new Float32Array(side * side * 4)
   const best = new Float32Array(side * side).fill(1e9)
   const owner = new Int32Array(side * side).fill(-1)
   const wide = new Float32Array(side * side)
@@ -221,20 +160,27 @@ function survey() {
       const gap = Math.hypot(x - g.d[0] * t, z - g.d[1] * t)
       if (gap > reach) continue
       const k = j * side + i
+      if (g.half >= 4) way[k * 4 + 2] = Math.max(way[k * 4 + 2], 1 - THREE.MathUtils.smoothstep(gap - g.half, 0.5, 7))
       if (!pass) {
         const score = gap < g.half + 0.4 ? gap * 0.5 - g.half * 10 - 100 : gap - g.half
         if (score >= best[k]) continue
         best[k] = score
         owner[k] = n
         wide[k] = g.half
-        way[k * 2] = g.from + ((g.first && along < 0) || (g.last && along > g.len) ? along : t)
-        way[k * 2 + 1] = gap * (x * g.d[1] - z * g.d[0] < 0 ? -1 : 1)
+        way[k * 4] = g.from + ((g.first && along < 0) || (g.last && along > g.len) ? along : t)
+        way[k * 4 + 1] = gap * (x * g.d[1] - z * g.d[0] < 0 ? -1 : 1)
         continue
       }
       const main = segments[owner[k]]
       if (main.chain !== g.chain && Math.abs(main.d[0] * g.d[0] + main.d[1] * g.d[1]) < 0.9) cross[k] = Math.max(cross[k], 1 - Math.max(0, gap - g.half) / 3.5)
     }
   })
+  for (const [x, z, sign, reach] of [...STOPS.map(([x, z]) => [x, z, 1, 15]), ...DAM.map(([x, z]) => [x, z, -1, 24])]) {
+    for (let j = Math.ceil(z - top - reach); j < z - top + reach; j++) for (let i = Math.ceil(x - left - reach); i < x - left + reach; i++) {
+      const k = (j * side + i) * 4 + 3
+      way[k] = sign * Math.max(sign * way[k], 1 - THREE.MathUtils.smoothstep(Math.hypot(left + i + 0.5 - x, top + j + 0.5 - z), reach * 0.3, reach))
+    }
+  }
   return { way, wide, cross }
 }
 
@@ -252,7 +198,7 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
   }
 
   const { way, wide, cross } = survey()
-  const wayMap = new THREE.DataTexture(way, side, side, THREE.RGFormat, THREE.FloatType)
+  const wayMap = new THREE.DataTexture(way, side, side, THREE.RGBAFormat, THREE.FloatType)
   wayMap.magFilter = wayMap.minFilter = THREE.LinearFilter
   wayMap.needsUpdate = true
   wayMap.onUpdate = () => { wayMap.image.data = null as unknown as Float32Array<ArrayBuffer>; wayMap.onUpdate = null }
@@ -323,7 +269,7 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
     t.anisotropy = 8
     return t
   }
-  const detail = { uSnow: { value: load(LOOK.bare ? 'brown_mud_leaves_01_diff' : 'snow_02_diff') }, uSnowN: { value: load(LOOK.bare ? 'worn_asphalt_nor' : 'snow_02_nor') }, uTar: { value: load(LOOK.bare ? 'worn_asphalt_diff' : 'road_mix') } }
+  const detail = { uSnow: { value: load(LOOK.bare ? 'brown_mud_leaves_01_diff' : 'snow_02_diff') }, uSnowN: { value: load(LOOK.bare ? 'worn_asphalt_nor' : 'snow_02_nor') }, uTar: { value: load(LOOK.bare ? 'worn_asphalt_diff' : 'road_mix') }, uClod: { value: load('road_clod') }, uClodN: { value: load('road_lump_nor') } }
   const heights = { value: null as THREE.Texture | null }
   const make = (mask: THREE.Texture, kind: 'inner' | 'outer' | 'patch') => {
     const material = new THREE.MeshStandardMaterial({ roughness: 1 })
@@ -331,9 +277,9 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
     material.defines!.CLEAN = ''
     const half = kind === 'outer' ? OUTER : HALF
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, snow.uniforms, detail, { uMask: { value: mask }, uNoise: { value: noiseMap }, uHeight: heights, uWay: { value: wayMap } })
+      Object.assign(shader.uniforms, snow.uniforms, detail, { uMask: { value: mask }, uNoise: { value: noiseMap }, uHeight: heights, uWay: { value: wayMap } }, weather)
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${kind === 'patch' ? SNOW_GLSL : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${kind === 'patch' ? `${SNOW_GLSL}${ROAD_GLSL}` : ''}`)
         .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
       if (kind === 'patch') {
         shader.vertexShader = shader.vertexShader
@@ -342,37 +288,40 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
             vec3 objectNormal = normalize(vec3(ground(at - vec2(1.0, 0.0)) - ground(at + vec2(1.0, 0.0)), 2.0, ground(at - vec2(0.0, 1.0)) - ground(at + vec2(0.0, 1.0))));`)
           .replace('#include <begin_vertex>', `
             float edge = 1.0 - smoothstep(6.6, 9.3, max(abs(position.x), abs(position.z)));
-            vec3 transformed = vec3(at.x, ground(at) + surface(at) * edge, at.y);`)
+            ${winter ? 'vec4 w = kinds(at);\n            gRag = mix(0.45, 0.15, gMain);' : ''}
+            vec3 transformed = vec3(at.x, ground(at) + surface(at) * edge, at.y);
+            ${winter ? `transformed.y += dot(piles(at, w), w) * (1.0 - press(at).r * 0.6) * smoothstep(0.35, 0.65, texture2D(uMask, ${MAP_UV.replace('p -', 'at -')} + ragged(at)).r) * edge;` : ''}`)
       }
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vW; uniform sampler2D uSnow, uSnowN, uTar, uWay; vec3 gBump; float gWet, gRough;
+          varying vec3 vW; uniform sampler2D uSnow, uSnowN, uTar, uClodN; vec3 gBump; float gWet, gRough, gGlare;
           ${SNOW_GLSL}
-          ${RELIEF_GLSL}`)
+          ${ROAD_GLSL}`)
         .replace('#include <map_fragment>', `
           vec2 p = vW.xz;
           ${kind === 'inner' ? 'if (max(abs(p.x - uPatch.x), abs(p.y - uPatch.y)) < 9.25) discard;' : ''}
           vec2 muv = ${kind === 'outer' ? `(p - vec2(${MID.map((v) => v.toFixed(1)).join(', ')})) / ${(2 * half).toFixed(1)} + 0.5` : MAP_UV};
           vec4 n1 = texture2D(uNoise, p / 37.0);
           vec4 n2 = texture2D(uNoise, p / 6.3);
+          ${winter ? 'gRag = mix(0.45, 0.15, texture2D(uWay, muv).b);' : ''}
           vec3 k = texture2D(uMask, muv + ${kind === 'outer' ? `(n2.rg - 0.5) * ${(0.5 / half).toFixed(6)}` : 'ragged(p)'}).rgb;
           float road = smoothstep(0.35, 0.65, k.r);
           float walk = smoothstep(0.35, 0.65, k.g) * (1.0 - road);
           vec3 flake = texture2D(uSnow, p / 2.6).rgb;
-          vec3 tar = texture2D(uTar, p / ${LOOK.bare ? '3.1' : '2.3'}).rgb;
+          ${winter ? '' : `vec3 tar = texture2D(uTar, p / ${LOOK.bare ? '3.1' : '2.3'}).rgb;`}
           float far = length(vViewPosition);
           vec3 white = vec3(0.79, 0.83, 0.89) * (0.72 + 0.42 * flake.r) * (0.95 + 0.1 * n1.g);
           vec3 trodden = white * mix(vec3(0.56, 0.54, 0.52), vec3(0.88), clamp(n2.r * 0.75 + n1.g * 0.45, 0.0, 1.0));
-          ${winter ? WINTER : `
+          ${winter ? '' : `
           vec3 slush = mix(vec3(0.26, 0.24, 0.22), vec3(0.42, 0.41, 0.41), n1.g) * (0.75 + 0.6 * tar.g);
           vec3 asphalt = vec3(0.12, 0.115, 0.11) * (0.5 + 1.1 * tar.g);
           vec3 col = mix(mix(white, trodden, walk), mix(slush, asphalt, 0.45), road);`}
           vec3 fine = texture2D(uSnowN, p / 1.9).xyz * 2.0 - 1.0;
-          gBump = vec3(fine.x, 0.0, -fine.y) * mix(0.42, ${winter ? '0.3 * thick' : '0.24'}, road);
+          gBump = vec3(fine.x, 0.0, -fine.y) * mix(0.42, ${winter ? '0.0' : '0.24'}, road);
+          ${winter ? ROAD_FACE : ''}
           ${kind === 'outer' ? '' : `
           ${winter ? '' : 'vec2 t = press(p);'}
           col = mix(col, col * vec3(0.66, 0.73, 0.85), t.r * (1.0 - road) * 0.8);
-          ${winter ? 'gBump += relief(vW, lump) * (1.0 - smoothstep(12.0, 45.0, far));' : ''}
           if (walk > 0.1 && far < 26.0) {
             float near = walk * (1.0 - smoothstep(14.0, 26.0, far));
             for (int layer = 0; layer < 2; layer++) {
@@ -406,7 +355,7 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
           diffuseColor.rgb = col;`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${winter ? 'gRough' : 'mix(0.82, 0.93, road)'};`)
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gBump, 0.0)).xyz);')
-      if (winter) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', SHEEN)
+      if (winter) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', GLARE)
     }
     material.customProgramCacheKey = () => `ground-${kind}`
     return material
@@ -456,8 +405,13 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
   }
   scene.add(far)
 
-  const curb: THREE.Matrix4[] = []
-  const heaps = new Map<string, { spot: number[]; normal: number[]; uv: number[]; index: number[] }>()
+  type Heap = { spot: number[]; normal: number[]; uv: number[]; skin: number[]; way: number[]; index: number[] }
+  const [heaps, kerbs] = [new Map<string, Heap>(), new Map<string, Heap>()]
+  const heapAt = (all: Map<string, Heap>, x: number, z: number) => {
+    const key = `${Math.floor(x / 80)},${Math.floor(z / 80)}`
+    if (!all.has(key)) all.set(key, { spot: [], normal: [], uv: [], skin: [], way: [], index: [] })
+    return all.get(key)!
+  }
   const profile = [[-0.42, 0], [-0.3, 0.2], [-0.18, 0.4], [-0.05, 0.62], [0.08, 0.82], [0.22, 0.94], [0.36, 1], [0.51, 0.96], [0.66, 0.86], [0.83, 0.7], [1, 0.52], [1.2, 0.34], [1.4, 0.2], [1.62, 0.09], [1.85, 0]]
   const packs = new Uint8Array(BANKS * BANKS)
   const pack = (x: number, z: number) => {
@@ -466,8 +420,16 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
   }
   const swell = (x: number, z: number) => 0.5 + 0.5 * Math.sin(x * 0.37 + z * 0.29) * Math.sin(x * 0.11 - z * 0.19)
   const clod = (x: number, z: number) => Math.sin(x * 5.1 + z * 2.3) * Math.sin(z * 4.7 - x * 1.9) * 0.7 + Math.sin(x * 6.7 - z * 5.3) * Math.sin(z * 6.1 + x * 3.1) * 0.3
-  const up = new THREE.Vector3(0, 1, 0)
+  const crags = new Float32Array(512 * 512)
+  for (let n = 0; n < 26000; n++) {
+    const [cx, cz, radius] = [Math.random() * 512, Math.random() * 512, 1 + Math.random() ** 3 * 4]
+    for (let j = Math.ceil(cz - radius); j <= cz + radius; j++) for (let i = Math.ceil(cx - radius); i <= cx + radius; i++) {
+      const cell = ((j + 512) % 512) * 512 + ((i + 512) % 512)
+      crags[cell] = Math.max(crags[cell], Math.sqrt(Math.max(0, radius ** 2 - (i - cx) ** 2 - (j - cz) ** 2)) * 0.052)
+    }
+  }
   for (const r of streets) {
+    const main = r.width >= 8 ? 1 : 0
     for (const side of [-1, 1]) {
       const line = r.pts.map((p, i) => {
         const [a, b] = [r.pts[Math.max(0, i - 1)], r.pts[Math.min(r.pts.length - 1, i + 1)]]
@@ -477,17 +439,41 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
         const off = (side * (r.width / 2 + 0.02)) / Math.max(0.6, Math.cos(half))
         return [p[0] - Math.sin(from + half) * off, p[1] + Math.cos(from + half) * off, from + half]
       })
-      let run: THREE.Matrix4[] = []
-      let carry = 0
+      const lay = (run: number[][]) => {
+        if (run.length < 12) return
+        for (let i = 1; i < run.length; i++) {
+          const heap = heapAt(kerbs, run[i][0], run[i][1])
+          for (const [from, to, high, low] of [[0, 0, -0.2, 1], [0, 0.16, 1, 1], [0.16, 0.16, 1, -0.2]]) {
+            const base = heap.spot.length / 3
+            for (const k of [i - 1, i]) for (const [o, h] of [[from, high], [to, low]]) {
+              const [x, z, ox, oz] = run[k]
+              const lift = (r.kind === 'service' ? 0.13 : 0.23) * (h < 0 ? h : THREE.MathUtils.smoothstep(Math.min(k, run.length - 1 - k), -0.5, 3) * 1.1 - 0.1)
+              heap.spot.push(x + ox * o, height(x, z) + lift, z + oz * o)
+              heap.normal.push(...(from !== to ? [0, 1, 0] : [ox * (from ? 1 : -1), 0, oz * (from ? 1 : -1)]))
+              heap.skin.push(k, main)
+            }
+            heap.index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2)
+          }
+        }
+      }
+      let run: number[][] = []
       const rail: { x: number; z: number; ox: number; oz: number; open: number }[] = []
       for (let i = 1; i < line.length; i++) {
         const [a, b] = [line[i - 1], line[i]]
         const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-        const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
-        const turn = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(d[0], d[1]))
+        const swing = Math.atan2(Math.sin(b[2] - a[2]), Math.cos(b[2] - a[2]))
+        const stones = Math.max(1, Math.round(len))
+        for (let n = i > 1 ? 1 : 0; n <= stones; n++) {
+          const [x, z, face] = [a[0] + (b[0] - a[0]) * (n / stones), a[1] + (b[1] - a[1]) * (n / stones), a[2] + swing * (n / stones)]
+          const [ox, oz] = [-Math.sin(face) * side, Math.cos(face) * side]
+          if (within(x, z, 5) && (LOOK.bare || main || swell(x, z) < (r.kind === 'service' ? 0.5 : 0.3)) && !(at(x + ox * 0.5, z + oz * 0.5) & 3) && !(at(x + ox * 0.25, z + oz * 0.25) & 2)) run.push([x, z, ox, oz])
+          else {
+            lay(run)
+            run = []
+          }
+        }
         if (!LOOK.bare && r.kind !== 'service') {
           const count = Math.max(1, Math.round(len / 0.22))
-          const swing = Math.atan2(Math.sin(b[2] - a[2]), Math.cos(b[2] - a[2]))
           for (let n = i > 1 ? 1 : 0; n <= count; n++) {
             const [x, z, face] = [a[0] + (b[0] - a[0]) * (n / count), a[1] + (b[1] - a[1]) * (n / count), a[2] + swing * (n / count)]
             const [ox, oz] = [-Math.sin(face) * side, Math.cos(face) * side]
@@ -495,44 +481,32 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
             rail.push({ x, z, ox, oz, open: clear ? 1 : 0 })
           }
         }
-        let s = 0.5 + carry
-        for (; s < len + 0.3; s += 1) {
-          const [x, z] = [a[0] + d[0] * s, a[1] + d[1] * s]
-          const [ox, oz] = [-d[1] * side, d[0] * side]
-          const lean = turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -slope(x, z, d[0], d[1])))
-          if (within(x, z, 5) && (LOOK.bare || swell(x, z) < (r.kind === 'service' ? 0.5 : 0.3)) && !(at(x + ox * 0.5, z + oz * 0.5) & 3) && !(at(x + ox * 0.25, z + oz * 0.25) & 2)) {
-            run.push(new THREE.Matrix4().compose(new THREE.Vector3(x + ox * 0.08, height(x, z) + (LOOK.bare ? 0.05 : r.kind === 'service' ? 0.02 : 0.08), z + oz * 0.08), lean, new THREE.Vector3(1, 1, 1)))
-            if (i < line.length - 1 || s + 1 < len + 0.3) continue
-          }
-          if (run.length > 11) {
-            for (const [k, drop] of [[0, 0.24], [1, 0.12], [2, 0.05], [run.length - 3, 0.05], [run.length - 2, 0.12], [run.length - 1, 0.24]]) run[k].elements[13] -= drop
-            curb.push(...run)
-          }
-          run = []
-        }
-        carry = s - 0.5 - len
       }
+      lay(run)
       const tall = r.width > 7.5 ? 0.52 : 0.4
       const rows = rail.map((q, i) => {
         let open = 0
         for (let k = -14; k <= 14; k++) open += (rail[i + k]?.open ?? 0) / 29
         const wave = swell(q.x, q.z)
         const size = Math.max(0, open * 2 - 1) * THREE.MathUtils.smoothstep(wave, 0.12, 0.45) * (0.6 + 0.5 * wave) * tall
-        const shift = (Math.sin(q.x * 0.9 + q.z * 0.6) + Math.sin(q.x * 0.31 - q.z * 0.43)) * 0.09 + (1 - wave) * 0.22
+        const shift = (Math.sin(q.x * 0.9 + q.z * 0.6) + Math.sin(q.x * 0.31 - q.z * 0.43)) * 0.09 + (1 - wave) * 0.22 + 0.2
+        let [arc, last] = [0, [0, 0]]
         return profile.map(([o, h]) => {
           const out = o * (0.7 + size) + shift
           const [x, z] = [q.x + q.ox * out, q.z + q.oz * out]
-          const y = size * h * (1 + clod(x, z) * 0.32) - (h ? 0.05 : 0.15)
+          const crag = crags[(Math.floor(z / 0.08) & 511) * 512 + (Math.floor(x / 0.08) & 511)] * Math.min(1, size * 5)
+          const y = size * h * (1 + clod(x, z) * 0.14) + (h ? crag : 0) - (h ? 0.05 : 0.15)
           const cell = pack(x, z)
           if (cell >= 0 && y > 0.03) packs[cell] = Math.max(packs[cell], Math.min(255, y * 300))
-          return [x, y, z, h, height(x, z)]
+          const place = [o * (0.7 + size), size * h]
+          if (o > profile[0][0]) arc += Math.hypot(place[0] - last[0], place[1] - last[1])
+          last = place
+          return [x, y, z, h, height(x, z), arc, out]
         })
       })
       for (let i = 0; i < rows.length - 1; i++) {
         if (Math.max(...rows[i].map((p) => p[1]), ...rows[i + 1].map((p) => p[1])) < 0.01) continue
-        const key = `${Math.floor(rail[i].x / 80)},${Math.floor(rail[i].z / 80)}`
-        if (!heaps.has(key)) heaps.set(key, { spot: [], normal: [], uv: [], index: [] })
-        const heap = heaps.get(key)!
+        const heap = heapAt(heaps, rail[i].x, rail[i].z)
         const base = heap.spot.length / 3
         for (const k of [i, i + 1]) rows[k].forEach((p, n) => {
           const [a, b, c, e] = [rows[Math.max(0, k - 1)][n], rows[Math.min(rows.length - 1, k + 1)][n], rows[k][Math.max(0, n - 1)], rows[k][Math.min(profile.length - 1, n + 1)]]
@@ -541,6 +515,8 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
           heap.spot.push(p[0], p[1] + p[4], p[2])
           heap.normal.push(v.x, v.y, v.z)
           heap.uv.push(n / (profile.length - 1), p[3])
+          heap.skin.push(k * 0.22, p[5])
+          heap.way.push(rail[k].ox, rail[k].oz, main, p[6])
         })
         for (let n = 0; n < profile.length - 1; n++) {
           const [a, b, c, e] = [base + n, base + n + 1, base + n + profile.length, base + n + 1 + profile.length]
@@ -549,48 +525,68 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
       }
     }
   }
-  const stone = new THREE.BoxGeometry(0.16, 0.22, 1.03)
-  if (LOOK.bare) {
-    const facing = stone.getAttribute('normal')
-    for (let i = 0; i < facing.count; i++) if (Math.abs(facing.getX(i)) > 0.5) facing.setXYZ(i, facing.getX(i) * 0.45, 0.89, 0)
+  const granite = new THREE.MeshStandardMaterial({ color: LOOK.bare ? 0xa39e96 : 0xb4aea4, roughness: 0.95, side: THREE.DoubleSide })
+  granite.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, weather)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 skin; varying float vStone; uniform vec4 uMain;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvStone = skin.x;\ntransformed.y -= ${LOOK.bare ? '0.0' : '0.28 * skin.y * (uMain.y + uMain.w)'};`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vStone;')
+      .replace('#include <map_fragment>', `
+        float thin = fwidth(vStone);
+        diffuseColor.rgb *= (0.9 + 0.2 * fract(sin(floor(vStone) * 12.9) * 43758.5)) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.012 + thin, abs(fract(vStone + 0.5) - 0.5))) * (1.0 - smoothstep(0.02, 0.15, thin)));`)
   }
-  scatter(scene, stone, new THREE.MeshStandardMaterial({ color: LOOK.bare ? 0xa39e96 : 0x8b867e, roughness: 0.95 }), curb, false, 190)
+  granite.customProgramCacheKey = () => 'granite'
 
   const drift = new THREE.MeshStandardMaterial({ roughness: 0.92 })
   Object.assign(drift.defines!, { CLEAN: '', USE_UV: '' })
   drift.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, detail, snow.uniforms, { uNoise: { value: noiseMap }, uHeight: heights })
+    Object.assign(shader.uniforms, detail, snow.uniforms, weather, { uNoise: { value: noiseMap }, uHeight: heights })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vTall;\n${SNOW_GLSL}\nfloat crushed(vec2 t){ return smoothstep(0.04, 0.62, t.r); }`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float soil = ground(position.xz);
-        vec2 squeezed = press(position.xz);
-        vTall = max(position.y - soil, 0.0);
-        transformed.y = min(position.y, mix(position.y, soil + 0.035 + vTall * 0.09, crushed(squeezed)) + squeezed.g * 0.05 * step(0.05, vTall));`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 skin; attribute vec4 way; uniform vec4 uMain, uYard; varying vec4 vKind; varying vec2 vSkin; varying vec3 vW; varying float vTall;\n${SNOW_GLSL}\nfloat crushed(vec2 t){ return smoothstep(0.04, 0.62, t.r); }`)
+      .replace('#include <beginnormal_vertex>', `
+        vKind = mix(uYard, uMain, way.z);
+        float tall = dot(vKind, vec4(0.95, 1.25, 0.75, 1.35));
+        vec3 objectNormal = normalize(normal * vec3(tall, 1.0, tall));`)
+      .replace('#include <begin_vertex>', `
+        vSkin = skin;
+        float rise = position.y - ground(position.xz);
+        vTall = max(rise, 0.0) * tall;
+        vec3 transformed = position;
+        transformed.xz += way.xy * (max(way.w + dot(vKind, vec4(0.25, -0.3, 0.3, -0.25)), mix(-1.0, 0.15, (vKind.x + vKind.z) * way.z)) - way.w);
+        float soil = ground(transformed.xz);
+        vec2 squeezed = press(transformed.xz);
+        float top = soil + min(rise, 0.0) + vTall;
+        transformed.y = min(top, mix(top, soil + 0.035 + vTall * 0.09, crushed(squeezed)) + squeezed.g * 0.05 * step(0.05, vTall));`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vTall; uniform sampler2D uTar; vec3 gBump;\n${SNOW_GLSL}\nfloat crushed(vec2 t){ return smoothstep(0.04, 0.62, t.r); }`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vKind; varying vec2 vSkin; varying vec3 vW; varying float vTall; uniform sampler2D uClod, uClodN; uniform float uFresh; vec3 gBump;\n${SNOW_GLSL}\nfloat crushed(vec2 t){ return smoothstep(0.04, 0.62, t.r); }`)
       .replace('#include <map_fragment>', `
-        vec3 big = texture2D(uTar, vW.xz / 2.6).rgb;
-        vec3 small = texture2D(uTar, vW.zx / 0.93 + 0.4).rgb;
         vec4 cloud = texture2D(uNoise, vW.xz / 11.0);
-        float mass = big.b * 0.65 + small.b * 0.35;
-        float clean = smoothstep(0.25, 0.85, vUv.y * 0.62 + vUv.x * 0.22 + (cloud.g - 0.5) * 0.9 + (mass - 0.4) * 0.5);
-        diffuseColor.rgb = mix(vec3(0.33, 0.31, 0.285), vec3(0.68, 0.68, 0.7), clean) * (0.52 + 1.0 * mass) * (1.0 - 0.3 * smoothstep(0.55, 0.8, small.g));
-        vec2 slant = vec2(texture2D(uTar, (vW.xz + vec2(0.05, 0.0)) / 2.6).b, texture2D(uTar, (vW.xz + vec2(0.0, 0.05)) / 2.6).b);
-        gBump = vec3(big.b - slant.x, 0.0, big.b - slant.y) * 1.5 * (1.0 - smoothstep(18.0, 60.0, length(vViewPosition)));
+        vec3 lump1 = texture2D(uClod, vSkin / 1.5).rgb;
+        vec3 lump2 = texture2D(uClod, vSkin.yx / 0.62 + 0.4).rgb;
+        float heft = lump1.b * 0.6 + lump2.b * 0.25 + lump2.g * 0.2;
+        float soiled = dot(vKind, vec4(0.5, 0.38, 0.62, 0.66)) - uFresh * 0.25;
+        float clean = smoothstep(soiled - 0.3, soiled + 0.35, vUv.y * 0.3 + vUv.x * 0.62 + (cloud.g - 0.5) * 0.7 + (heft - 0.4) * 0.45);
+        vec3 dirt = (mat4(vec4(0.3, 0.285, 0.265, 0.0), vec4(0.43, 0.405, 0.375, 0.0), vec4(0.27, 0.262, 0.25, 0.0), vec4(0.33, 0.265, 0.19, 0.0)) * vKind).rgb;
+        vec3 pure = (mat4(vec4(0.7, 0.71, 0.73, 0.0), vec4(0.72, 0.735, 0.765, 0.0), vec4(0.62, 0.62, 0.63, 0.0), vec4(0.66, 0.635, 0.6, 0.0)) * vKind).rgb;
+        diffuseColor.rgb = mix(dirt, pure, clean) * (0.3 + 1.65 * heft);
+        vec3 fold = texture2D(uClodN, vSkin / 1.5).xyz * 2.0 - 1.0;
+        vec3 sideways = normalize(vec3(dFdx(vSkin.y) * dFdy(vW.z) - dFdy(vSkin.y) * dFdx(vW.z), 0.0, dFdy(vSkin.y) * dFdx(vW.x) - dFdx(vSkin.y) * dFdy(vW.x)) + 1e-6);
+        gBump = (vec3(sideways.z, 0.0, -sideways.x) * fold.x - sideways * fold.y) * (1.0 - smoothstep(25.0, 80.0, length(vViewPosition)));
         float packed = crushed(press(vW.xz));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.46, 0.46) * (0.62 + 0.62 * small.b), packed * 0.85);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.46, 0.46) * (0.62 + 0.62 * lump2.b), packed * 0.85);
         gBump += vec3(crushed(press(vW.xz + vec2(0.05, 0.0))) - packed, 0.0, crushed(press(vW.xz + vec2(0.0, 0.05))) - packed) * min(vTall, 0.5) * 9.0;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gBump, 0.0)).xyz);')
   }
   drift.customProgramCacheKey = () => 'drift'
-  for (const { spot, normal, uv, index } of heaps.values()) {
+  for (const [all, material, reach] of [[heaps, drift, 130], [kerbs, granite, 190]] as const) for (const { index, ...shape } of all.values()) {
     const heap = new THREE.BufferGeometry().setIndex(index)
-      .setAttribute('position', new THREE.Float32BufferAttribute(spot, 3))
-      .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
-      .setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    scatter(scene, heap, drift, [new THREE.Matrix4()], false, 130)
+    for (const [name, size] of [['spot', 3], ['normal', 3], ['uv', 2], ['skin', 2], ['way', 4]] as const) {
+      if (shape[name].length) heap.setAttribute(name === 'spot' ? 'position' : name, new THREE.Float32BufferAttribute(shape[name], size))
+    }
+    scatter(scene, heap, material, [new THREE.Matrix4()], false, reach)
   }
 
   const banks = {

@@ -1,12 +1,11 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-const [STILL, COPY, TWIN] = [1, 2, 3]
 const RANGE = 47
 
 type Patch = { at: THREE.Vector3; r: number; from: number; count: number }
 type Tile = { sphere: THREE.Sphere; patches: Patch[] }
-type Pool = { mesh: THREE.InstancedMesh; twin: THREE.InstancedMesh | null; m: Float32Array; c: Float32Array | null; tiles: Tile[]; reach: number; from: number; shown: Patch[]; casts: boolean; ids?: THREE.InstancedBufferAttribute; first?: number }
+type Pool = { mesh: THREE.InstancedMesh; m: Float32Array; c: Float32Array | null; tiles: Tile[]; reach: number; from: number; shown: Patch[]; casts: boolean; ids?: THREE.InstancedBufferAttribute; first?: number }
 
 export const pools: Pool[] = []
 const limited: THREE.Mesh[] = []
@@ -96,7 +95,7 @@ export function pool(scene: THREE.Scene) {
       o.dispose()
     }
     scene.add(mesh)
-    pools.push({ mesh, twin: null, m, c, tiles, reach: first.userData.reach, from: first.userData.from ?? -1e9, shown: [], casts: first.castShadow })
+    pools.push({ mesh, m, c, tiles, reach: first.userData.reach, from: first.userData.from ?? -1e9, shown: [], casts: first.castShadow })
   }
 }
 
@@ -155,15 +154,18 @@ export function cull(camera: THREE.PerspectiveCamera) {
   }
 }
 
-export function stillShadows(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, light: THREE.SpotLight) {
+export function stillShadows(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, light: THREE.SpotLight | THREE.DirectionalLight) {
+  const [STILL, COPY, TWIN] = light instanceof THREE.SpotLight ? [1, 2, 3] : [1, 4, 5]
+  const twins = new Map<Pool, THREE.InstancedMesh>()
   scene.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || !o.castShadow || o instanceof THREE.SkinnedMesh) return
+    if (!(o instanceof THREE.Mesh) || !o.castShadow || o instanceof THREE.SkinnedMesh || o.userData.sheet) return
     for (let up = o.parent; up; up = up.parent) if (up instanceof THREE.LOD) return
     o.layers.set(STILL)
   })
   camera.layers.enable(STILL)
   const fixed = light.clone()
   fixed.shadow.autoUpdate = false
+  fixed.shadow.camera.updateProjectionMatrix()
   fixed.shadow.camera.layers.mask = (1 << STILL) | (1 << TWIN)
   light.shadow.camera.layers.mask = 1 | (1 << COPY)
   const { x: size } = light.shadow.mapSize
@@ -176,6 +178,7 @@ export function stillShadows(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     fragmentShader: 'uniform sampler2D tStill; varying vec2 vUv; void main(){ gl_FragDepth = texture2D(tStill, vUv).r; gl_FragColor = vec4(1.0); }',
   })
   sheet.castShadow = true
+  sheet.userData.sheet = true
   sheet.frustumCulled = false
   sheet.layers.set(COPY)
   scene.add(sheet)
@@ -183,21 +186,20 @@ export function stillShadows(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   renderer.shadowMap.render = (lights, target, eye) => cast.call(renderer.shadowMap, target === scene ? [fixed, ...lights] : lights, target, eye)
   const last = new THREE.Vector3(1e6, 0, 0)
   return () => {
-    if (last.equals(light.position)) return
+    if (!light.shadow.autoUpdate || last.equals(light.position)) return
     last.copy(light.position)
     fixed.position.copy(light.position)
     fixed.target.position.copy(light.target.position)
     fixed.updateMatrixWorld()
     fixed.target.updateMatrixWorld()
     fixed.shadow.needsUpdate = true
+    fixed.shadow.updateMatrices(fixed)
     for (const p of pools) {
       if (!p.casts) continue
-      if (p.twin) {
-        p.twin.removeFromParent()
-        p.twin.dispose()
-        p.twin = null
-      }
-      const list = p.tiles.flatMap(({ patches }) => patches.filter(({ at, r }) => Math.hypot(at.x - last.x, at.z - last.z) < RANGE + r))
+      twins.get(p)?.removeFromParent()
+      twins.get(p)?.dispose()
+      twins.delete(p)
+      const list = p.tiles.flatMap(({ patches }) => patches.filter(({ at, r }) => (light instanceof THREE.SpotLight ? Math.hypot(at.x - last.x, at.z - last.z) < RANGE + r : fixed.shadow.getFrustum().intersectsSphere(ball.set(at, r)))))
       if (!list.length) continue
       const twin = new THREE.InstancedMesh(p.mesh.geometry, p.mesh.material, list.reduce((sum, { count }) => sum + count, 0))
       let n = 0
@@ -210,7 +212,7 @@ export function stillShadows(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       twin.boundingSphere = p.mesh.boundingSphere
       twin.layers.set(TWIN)
       scene.add(twin)
-      p.twin = twin
+      twins.set(p, twin)
     }
   }
 }

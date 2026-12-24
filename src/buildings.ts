@@ -62,7 +62,7 @@ export function signTexture(text: string, background: string, ink: string, width
   return t
 }
 
-type House = { cabin?: true; wall?: number; seam?: number; belt?: true; plinth?: [string, number]; crown?: string; sides?: Record<number, House>; panel?: true; style?: Style; tint?: string; rows?: string; ends?: string; balcony?: number[]; frame?: number; lift?: number; levels?: number; lower?: [number, string, number?, number?]; blank?: number; west?: string; flats?: true; yard?: number; lit?: true; front?: Record<number, string>; quoins?: true; keys?: 'fan' | 'arch'; iron?: true; columns?: Record<number, [number, number, number, boolean]>; gates?: Record<number, number[]>; stripe?: string; strips?: string; band?: string; portico?: number; portal?: number; glazed?: Record<number, number> }
+type House = { cabin?: true; wall?: number; seam?: number; belt?: true; plinth?: [string, number]; crown?: string; sides?: Record<number, House>; panel?: true; style?: Style; tint?: string; rows?: string; ends?: string; balcony?: number[]; frame?: number; lift?: number; levels?: number; lower?: [number, string, number?, number?]; blank?: number; west?: string; flats?: true; yard?: number; lit?: true; front?: Record<number, string>; quoins?: true; keys?: 'fan' | 'arch'; iron?: true; columns?: Record<number, [number, number, number, boolean]>; gates?: Record<number, number[]>; stripe?: string; strips?: string; band?: string; portico?: number; portal?: number; glazed?: Record<number, number>; booth?: number; porch?: [number, string]; depot?: string }
 const WHITE = [0xe9e6de, 0xe2ddd0, 0xe6e3da, 0xd9d6cf]
 const WOOD = [0x8a5a34, 0x6e4a33, 0xa87a48, 0xe2ddd0]
 const BRICK: House = { tint: '#dfae86', wall: 1, rows: 'wllwwbwwllwwbwwllwwb', ends: 'xwwx', balcony: [0x70757a, 0x5f6469, 0xe9e6de], crown: '#8c3226', plinth: ['#8f8d8a', 0] }
@@ -179,7 +179,6 @@ const HOUSES: Record<string, House> = {
   'улица Грибоедова 11': { style: 'nine', wall: 2, seam: 0, tint: '#c4664a', balcony: WHITE, plinth: ['#8a8680', 0], sides: { 19: { tint: '#e6dcc6', wall: 0 }, 20: { tint: '#e6dcc6', wall: 0 }, 21: { tint: '#e6dcc6', wall: 0 }, 22: { tint: '#e6dcc6', wall: 0 }, 23: { tint: '#e6dcc6', wall: 0 }, 24: { tint: '#e6dcc6', wall: 0 }, 25: { tint: '#e6dcc6', wall: 0 }, 26: { tint: '#e6dcc6', wall: 0 }, 30: { tint: '#e6dcc6', wall: 0 }, 32: { tint: '#e6dcc6', wall: 0 }, 34: { tint: '#e6dcc6', wall: 0 } } },
   'улица Грибоедова 17': { style: 'silicate', tint: '#d3b98e', lower: [1, '#a39a8f', 3], belt: true, rows: 'wwwbwwwwbwwwbwwwwbwww', ends: 'wwww', balcony: WHITE, plinth: ['#c8c6c3', 2], lift: 0.8 },
   'улица Грибоедова 7': { tint: '#e3c39c' },
-  'улица Грибоедова 9': { tint: '#ece6dc', wall: 3, levels: 1, plinth: ['#b9746a', 0] },
   'улица Грибоедова 10': { style: 'silicate', wall: 3, tint: '#ece9e0', rows: 'wwbwwlwwbwwlwwbwwww', ends: 'xwwx', balcony: [0xe9e6de, 0x7a5a42, 0xcfc4b0], lift: 0.9, plinth: ['#8f8d8a', 0], sides: { 3: BRICK, 4: { ...BRICK, lower: [1, '#5f9e4c', 3] }, 5: { ...BRICK, lower: [1, '#5f9e4c', 3] }, 6: BRICK } },
   'улица Грибоедова 11А': { style: 'brick', tint: '#ffffff' },
   'улица Грибоедова 12': { panel: true, style: 'plaster', tint: '#e9cfa2', rows: 'wbwwwbww', ends: 'xwwx', balcony: WHITE },
@@ -285,7 +284,13 @@ const HOUSES: Record<string, House> = {
   'Торговая улица 5': { style: 'brick', wall: 2, levels: 4, tint: '#9a6258', plinth: ['#8a857d', 0], sides: { 1: { wall: 3, tint: '#e8e4da' }, 3: { wall: 3, tint: '#e8e4da' } } },
   'Дагестанская улица 10': { tint: '#ecd088' },
   'Хибиногорский переулок 29': { ...YELLOWISH, flats: true, levels: 4, tint: '#d9c9a2', crown: '#8c3226' },
-  'улица Альпинистов 27': { style: 'public', flats: true, tint: '#e6e2d4', rows: 'wwwwwwww', ends: 'wwww', plinth: ['#8b8d8e', 0], sides: { 6: { tint: '#c4664a', wall: 2, rows: 'xxxx', ends: 'xxxx' } } },
+  56658681: { booth: 3, wall: 2, tint: '#a9573f', plinth: ['#8b8780', 0] },
+  173173795: { booth: 1, wall: 2, tint: '#b0654a', plinth: ['#8b8780', 0] },
+  1235735248: { booth: 0, wall: 2, tint: '#a35340', plinth: ['#8b8780', 0] },
+  'улица Косарева 9': { porch: [6, 'ШКОЛА № 105'] },
+  'улица Бородина 1': { porch: [4, 'ШКОЛА № 132'] },
+  'Торговая улица 4': { gates: { 3: [0.3, 0.7] }, depot: 'ПОЖАРНАЯ ЧАСТЬ № 6' },
+  'улица Альпинистов 27': { porch: [5, 'ЛИЦЕЙ № 135'], style: 'public', flats: true, tint: '#e6e2d4', rows: 'wwwwwwww', ends: 'wwww', plinth: ['#8b8d8e', 0], sides: { 6: { tint: '#c4664a', wall: 2, rows: 'xxxx', ends: 'xxxx' } } },
   56658740: { style: 'plaster', tint: '#d9a46c', plinth: ['#8a857d', 0] },
   56658759: { style: 'nine', wall: 0, seam: 1, tint: '#d2d0c8', stripe: '#a8674c', rows: 'wllwwllwwl', ends: 'wwww', front: { 0: 'xxwxx', 1: 'wllwwllwwlss', 2: 'll', 3: 'ssll' }, balcony: WHITE, plinth: ['#77756f', 0] },
   56670446: { levels: 4, tint: '#b8644a', wall: 2, crown: '#e6e0d2', plinth: ['#b8b4ac', 0] },
@@ -306,6 +311,9 @@ const HOUSES: Record<string, House> = {
   'улица Многостаночников 21': { style: 'public', levels: 4, tint: '#e6bcae', wall: 3, plinth: ['#8b8d8e', 0] },
   'улица Альпинистов 1А': { tint: '#efece4', wall: 3, plinth: ['#8a857d', 0] },
 }
+
+for (const z of [-433.5, -440.4]) map.roads.push({ kind: 'driveway', name: '', width: 7, oneway: false, pts: [[1007.3, z], [1015.2, z]] })
+for (const pts of [[[459.7, -288.5], [461.4, -286], [507.1, -316.9]], [[310.5, 413.5], [314.6, 422]]]) map.roads.push({ kind: 'footway', name: '', width: 2.4, oneway: false, pts })
 
 const RAISED = [
   { id: 993374399, street: '', no: '', type: 'kiosk', levels: 1, year: 0, pts: [[521.22, -729.12], [518.91, -727.94], [515.53, -733.91], [517.74, -735.13]] },
@@ -367,6 +375,7 @@ const SHEET = 4288
 export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: Set<number>) {
   const signs: { board: THREE.BufferGeometry; print: HTMLCanvasElement; x: number; y: number }[] = []
   const pen = { x: 0, row: 0 }
+  const warnings: THREE.BufferGeometry[] = []
   const soup: Record<string, { p: number[]; n: number[]; t: number[]; c: number[] }> = {}
   const put = (key: string, quad: number[][], normal: number[], uv: number[][], shade: number[][]) => {
     const s = (soup[key] ??= { p: [], n: [], t: [], c: [] })
@@ -469,7 +478,7 @@ export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: S
       const recessed = !convex[i] && !convex[(i + 1) % b.pts.length]
       const short = len < 17 && len < longest * 0.5
       const rows = facade ? [...facade].reverse().join('') : house.blank === i ? 'x' : house.west && n[0] < -0.5 ? house.west : style === 'tower' ? (bays > 8 ? 'gylyccylyg' : 'yylglyy') : style === 'nine' && !skin.rows ? (len >= 22 ? 'wwlwwrwwlww' : outward ? 'r' : recessed ? (bays > 2 ? 'lww' : 'l') : 'w') : short ? skin.ends ?? ((i + b.id) % 2 ? 'x' : 'xwwx') : skin.rows ?? ['wwbwwwbww', 'wbwwwwbw', 'wwwbbwww'][b.id % 3]
-      const codes: string[] = Array.from({ length: bays }, (_, k) => (cabin ? (shed || len < 3.4 || (i === porch && k === Math.floor(bays / 2)) ? 'x' : 'w') : !flats || b.type === 'garages' ? (b.type === 'garages' || len < 2.6 ? 'x' : 'w') : len < 2 ? (style === 'nine' ? 'r' : 'x') : rows[Math.floor(((k + 0.5) / bays) * rows.length)]))
+      const codes: string[] = Array.from({ length: bays }, (_, k) => (cabin ? (shed || len < 3.4 || (i === porch && k === Math.floor(bays / 2)) ? 'x' : 'w') : !flats || b.type === 'garages' ? (b.type === 'garages' || house.booth !== undefined || len < 2.6 ? 'x' : 'w') : len < 2 ? (style === 'nine' ? 'r' : 'x') : rows[Math.floor(((k + 0.5) / bays) * rows.length)]))
       if (flats && !facade && !short && style !== 'tower' && bays > rows.length * 1.6) codes.forEach((_, k) => { codes[k] = rows[k % rows.length] })
       const turn = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(n[0], n[2]))
       const bay = len / bays
@@ -485,6 +494,16 @@ export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: S
         parts[part].m.push(new THREE.Matrix4().compose(
           new THREE.Vector3(p[0] + d[0] * along + n[0] * out, y, p[1] + d[1] * along + n[2] * out), turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt)), new THREE.Vector3(...scale)))
         parts[part].c.push(color)
+      }
+      const hang = (text: string, back: string, ink: string, font: string, along: number, y: number, out: number, long: number, tall: number) => {
+        const print = signTexture(text, back, ink, Math.round(Math.min(long, 14) * 150), 112, font).image as HTMLCanvasElement
+        const board = new THREE.BoxGeometry(long, tall, 0.2)
+        const uv = board.getAttribute('uv')
+        for (let v = 0; v < 24; v++) if (v < 16 || v > 19) uv.setXY(v, 0.01, 0.05)
+        board.applyQuaternion(turn).translate(p[0] + d[0] * along + n[0] * out, y, p[1] + d[1] * along + n[2] * out)
+        if (pen.x + print.width + 32 > SHEET) [pen.x, pen.row] = [0, pen.row + 1]
+        signs.push({ board, print, x: pen.x + 16, y: pen.row * 144 + 16 })
+        pen.x += print.width + 32
       }
       const bayed = (k: number, f: number, color: number[]) => {
         const [middle, y, whole] = [(k + 0.5) * bay, base + f * s.floor, bay + 0.7]
@@ -777,9 +796,26 @@ export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: S
             lamps.push({ at: new THREE.Vector3(p[0] + d[0] * along + n[0] * out, ceiling - 0.6, p[1] + d[1] * along + n[2] * out), power, reach: 8, tone: [1, 0.8, 0.52] })
           }
         } else {
-          place('slab', along, level + 1.5, 0.1, [3, 3, 0.24], new THREE.Color(0x4a4d51))
-          for (let c = 1; c < 6; c++) place('slab', along, level + c * 0.46, 0.22, [2.9, 0.03, 0.04], new THREE.Color(0x2c2e31))
+          if (!house.depot) place('slab', along, level + 1.5, 0.1, [3, 3, 0.24], new THREE.Color(0x4a4d51))
+          if (!house.depot) for (let c = 1; c < 6; c++) place('slab', along, level + c * 0.46, 0.22, [2.9, 0.03, 0.04], new THREE.Color(0x2c2e31))
+          if (!house.depot) continue
+          const [floor, head, red] = [outside(along, 0.3), base + 2.75, new THREE.Color(0x8e1a15)]
+          const tall = head - floor
+          place('slab', along, floor + tall / 2, 0.08, [4.1, tall + 0.2, 0.16], new THREE.Color(0xd9d5ca))
+          place('slab', along, floor + tall / 2, 0.12, [3.7, tall, 0.12], new THREE.Color(0x1f1b1a))
+          for (const side of [-1, 1]) {
+            place('slab', along + side * 0.92, floor + tall / 2 + 0.03, 0.2, [1.78, tall - 0.1, 0.08], red)
+            for (const y of [0.09, 0.36, 0.63]) place('slab', along + side * 0.92, floor + tall * y, 0.24, [1.7, 0.09, 0.03], red)
+            for (const x of [0.12, 1.72]) place('slab', along + side * x, floor + tall / 2 + 0.03, 0.24, [0.09, tall - 0.16, 0.03], red)
+            for (const x of [0.52, 0.92, 1.32]) place('pane', along + side * x, floor + tall * 0.79, 0.235, [0.32, 0.55, 0.03], new THREE.Color(0x2a333b))
+            for (const y of [0.2, 0.8]) place('door', along + side * 1.84, floor + tall * y, 0.27, [0.1, 0.3, 0.08], new THREE.Color(0x33363a))
+          }
+          place('door', along + 0.12, floor + 1.25, 0.31, [0.05, 0.5, 0.06], new THREE.Color(0xc9ccd0))
+          place('door', along, head + 0.42, 0.45, [0.08, 0.06, 0.6], new THREE.Color(0x2c2f33))
+          place('bulb', along, head + 0.32, 0.72, [0.24, 0.2, 0.24], new THREE.Color(0))
+          lamps.push({ at: new THREE.Vector3(p[0] + d[0] * along + n[0] * 1.6, head + 0.3, p[1] + d[1] * along + n[2] * 1.6), power: 40, reach: 15, tone: [1, 0.86, 0.64] })
         }
+        if (house.depot) hang(house.depot, '#a3171a', '#ffffff', 'Russo One', len / 2, base + 3.62, 0.13, 8.4, 0.62)
       }
       if (near && stalin && len > 25) for (let at = 9; at < len - 6; at += 15) {
         place('chimney', at, top + 0.85, -2.5, [1.5, 1.1, 1.8], new THREE.Color(0x9a958a))
@@ -790,7 +826,7 @@ export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: S
           place('chimney', at + x, top + 3.35, z, [1.3, 0.14, 0.95], new THREE.Color(0x8a8780))
         }
       }
-      if (!near || (!flats && !trades.length && !house.band && !house.portico && !house.lit && !garage)) return
+      if (!near || (!flats && !trades.length && !house.band && !house.portico && !house.lit && !garage && house.booth === undefined && house.porch?.[0] !== i)) return
       if (!flats) place('chimney', len / 2, top - 0.05, 0.05, [len, 0.12, 0.12], new THREE.Color(0x6f655c))
       else if (style === 'nine') place('chimney', len / 2, top - 0.1, 0.1, [len + 0.1, 0.25, 0.25], new THREE.Color(0x9b9284))
       else if (!stalin && style !== 'tower') place('chimney', len / 2, top - 0.1, 0.16, [len + 0.3, 0.22, 0.42], new THREE.Color(style === 'silicate' ? 0x8a8074 : 0x8b857c))
@@ -878,6 +914,62 @@ export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: S
           for (const [out, y] of [[0.08, head], [deep, head], [deep + run, head - flights * riser]]) place('door', edge, y + 0.47, out, [0.05, 0.96, 0.05], steel)
         }
       }
+      if (house.porch?.[0] === i) {
+        const along = (Math.floor(bays / 2) + 0.5) * bay
+        const drop = Math.max(0, base - 0.7 - outside(along, 1.8))
+        const [floor, white, glass] = [base - drop, new THREE.Color(0xe4e3de), new THREE.Color(0x27323a)]
+        const roof = floor + 2.95
+        place('slab', along, (floor + roof) / 2, 0.06, [4.4, roof - floor, 0.12], chalk)
+        place('slab', along, floor + 1.25, 0.12, [3.5, 2.5, 0.1], white)
+        for (const [x, wide] of [[-1.32, 0.66], [-0.47, 0.84], [0.47, 0.84], [1.32, 0.66]]) {
+          place('pane', along + x, floor + 1.32, 0.17, [wide - 0.16, 1.24, 0.04], glass)
+          place('slab', along + x, floor + 0.36, 0.17, [wide - 0.12, 0.5, 0.05], new THREE.Color(0xc9c8c2))
+          place('pane', along + x, floor + 2.24, 0.17, [wide - 0.16, 0.32, 0.04], glass)
+        }
+        for (const x of [-0.93, 0, 0.93]) place('slab', along + x, floor + 1.25, 0.18, [0.05, 2.46, 0.05], new THREE.Color(0x8d9094))
+        for (const x of [-0.12, 0.12]) place('door', along + x, floor + 1.15, 0.23, [0.04, 0.7, 0.05], new THREE.Color(0x5a5e62))
+        steps(along, 5, 1.7, floor + 0.02, true)
+        place('slab', along, roof + 0.1, 1.05, [5.6, 0.24, 2.1], chalk)
+        world.createCollider(RAPIER.ColliderDesc.cuboid(2.8, 0.12, 1.05).setTranslation(p[0] + d[0] * along + n[0] * 1.05, roof + 0.1, p[1] + d[1] * along + n[2] * 1.05).setRotation(turn))
+        for (const side of [-1, 1]) {
+          const [x, z] = [p[0] + d[0] * (along + side * 2.3) + n[0] * 1.5, p[1] + d[1] * (along + side * 2.3) + n[2] * 1.5]
+          place('slab', along + side * 2.3, (floor + roof) / 2, 1.5, [0.28, roof - floor, 0.28], white)
+          world.createCollider(RAPIER.ColliderDesc.cuboid(0.14, (roof - floor) / 2, 0.14).setTranslation(x, (floor + roof) / 2, z).setRotation(turn))
+        }
+        hang(house.porch[1], '#1f4a94', '#ffffff', 'Russo One', along, roof + 0.55, 2, 5, 0.66)
+        place('bulb', along, roof - 0.08, 1, [0.34, 0.14, 0.34], new THREE.Color(0))
+        lamps.push({ at: new THREE.Vector3(p[0] + d[0] * along + n[0] * 1.9, roof - 0.2, p[1] + d[1] * along + n[2] * 1.9), power: 30, reach: 13, tone: [1, 0.88, 0.68] })
+      }
+      if (house.booth !== undefined) {
+        const [iron, dark] = [new THREE.Color(0x59666a), new THREE.Color(0x16181a)]
+        const count = Math.max(1, Math.floor((len - 0.4) / (house.booth === i ? 2.5 : 3)))
+        place('chimney', len / 2, top + 0.02, 0.1, [len + 0.4, 0.2, 0.4], new THREE.Color(0x77736c))
+        const warn = (along: number, y: number, out: number, wide: number) => warnings.push(new THREE.PlaneGeometry(wide, wide * 0.375).applyQuaternion(turn).translate(p[0] + d[0] * along + n[0] * out, y, p[1] + d[1] * along + n[2] * out))
+        for (let k = 0; k < count; k++) {
+          const along = ((k + 0.5) / count) * len
+          if (house.booth !== i) {
+            for (const y of [0.75, 2.75]) {
+              place('slab', along, base + y, 0.03, [1.16, 0.76, 0.1], iron)
+              place('slab', along, base + y, 0.05, [1, 0.6, 0.08], dark)
+              for (let c = 0; c < 6; c++) place('door', along, base + y - 0.25 + c * 0.1, 0.1, [1, 0.02, 0.09], iron, 1.1)
+            }
+            if (k === count >> 1) warn(along, base + 1.75, 0.03, 1.1)
+            continue
+          }
+          place('slab', along, base + 1.18, 0.04, [2.06, 2.4, 0.1], dark)
+          for (const side of [-1, 1]) {
+            place('door', along + side * 0.49, base + 1.17, 0.09, [0.95, 2.3, 0.07], iron)
+            for (const y of [0.14, 1.05, 2.22]) place('door', along + side * 0.49, base + y, 0.125, [0.9, 0.07, 0.03], iron)
+            place('slab', along + side * 0.49, base + 1.88, 0.11, [0.66, 0.5, 0.05], dark)
+            for (let c = 0; c < 6; c++) place('door', along + side * 0.49, base + 1.67 + c * 0.085, 0.14, [0.66, 0.02, 0.07], iron, 1.1)
+          }
+          place('door', along, base + 1.15, 0.18, [0.34, 0.06, 0.05], new THREE.Color(0x8d9296))
+          place('door', along + 0.05, base + 1.06, 0.2, [0.1, 0.13, 0.05], new THREE.Color(0x2a2d30))
+          warn(along - 0.49, base + 1.38, 0.17, 0.72)
+          if (k % 2 === 0) warn(along, base + 2.72, 0.03, 1.4)
+          steps(along, 2.3, 1, base)
+        }
+      }
       stairs.forEach((door, k) => door && steps((k + 0.5) * bay, 2.4, 1.5, level + 0.1 - drops[k]))
       trades.forEach(({ t: [text, back, ink, kind], bays: own }, n0) => {
         const [first, last] = [own[0] * bay, (own[own.length - 1] + 1) * bay]
@@ -913,15 +1005,7 @@ export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: S
           }
         }
         const long = wide - 0.25
-        const face = signTexture(text, back, ink, Math.round(Math.min(long, 14) * 150), 112, (n0 + b.id) % 2 ? 'Russo One' : 'Oswald')
-        const board = new THREE.BoxGeometry(long, stalin ? 0.54 : 0.62, 0.2)
-        const uv = board.getAttribute('uv')
-        for (let v = 0; v < 24; v++) if (v < 16 || v > 19) uv.setXY(v, 0.01, 0.05)
-        board.applyQuaternion(turn).translate(...at(middle, stalin ? base + 2.88 : base + 2.58, stalin ? 0.16 : 0.13).toArray())
-        const print = face.image as HTMLCanvasElement
-        if (pen.x + print.width + 32 > SHEET) [pen.x, pen.row] = [0, pen.row + 1]
-        signs.push({ board, print, x: pen.x + 16, y: pen.row * 144 + 16 })
-        pen.x += print.width + 32
+        hang(text, back, ink, (n0 + b.id) % 2 ? 'Russo One' : 'Oswald', middle, stalin ? base + 2.88 : base + 2.58, stalin ? 0.16 : 0.13, long, stalin ? 0.54 : 0.62)
         lamps.push({ at: at(middle, base + 2.3, 1.6), power: 9 + wide, reach: 9, tone: [1, 0.86, 0.68] })
       })
     })
@@ -1041,6 +1125,35 @@ export function createBuildings(scene: THREE.Scene, world: RAPIER.World, skip: S
   face.colorSpace = THREE.SRGBColorSpace
   face.anisotropy = 16
   scene.add(new THREE.Mesh(mergeGeometries(signs.map(({ board }) => board)), new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: LOOK.homes ? 0.42 : 0.2, roughness: 0.4 })))
+
+  const plate = document.createElement('canvas')
+  plate.width = 1024
+  plate.height = 384
+  const ink = plate.getContext('2d')!
+  ink.fillStyle = '#14161a'
+  ink.fillRect(0, 0, 1024, 384)
+  ink.fillStyle = '#e9bd17'
+  ink.fillRect(12, 12, 1000, 360)
+  ink.fillStyle = ink.strokeStyle = '#14161a'
+  ink.lineJoin = 'round'
+  ink.lineWidth = 24
+  ink.beginPath()
+  for (const [x, y] of [[196, 54], [356, 326], [36, 326]]) ink.lineTo(x, y)
+  ink.closePath()
+  ink.stroke()
+  ink.beginPath()
+  for (const [x, y] of [[214, 122], [150, 230], [190, 230], [176, 304], [244, 200], [202, 200]]) ink.lineTo(x, y)
+  ink.fill()
+  ink.textAlign = 'center'
+  ink.textBaseline = 'middle'
+  ink.font = '600 124px Oswald'
+  for (const [line, y] of [['ВЫСОКОЕ', 122], ['НАПРЯЖЕНИЕ', 268]] as const) ink.fillText(line, 684, y, 600)
+  const danger = new THREE.CanvasTexture(plate)
+  danger.colorSpace = THREE.SRGBColorSpace
+  danger.anisotropy = 8
+  const tin = new THREE.MeshStandardMaterial({ map: danger, roughness: 0.5 })
+  tin.defines!.CLEAN = ''
+  scene.add(new THREE.Mesh(mergeGeometries(warnings), tin))
 
   for (const [name, { shape, look, size, reach, shadow }] of Object.entries(KIT)) {
     const tiles = new Map<string, number[]>()

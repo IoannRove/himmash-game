@@ -3,9 +3,13 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { joinRoom, getRelaySockets, type Room, type MessageAction } from 'trystero'
 import { Car, CarKind, SPECS } from './car'
 import { Person } from './person'
-import { within } from './terrain'
+import type { Ride } from './ride'
+import { buildSledge } from './sledge'
+import { slope, within } from './terrain'
+import type { Trolleys } from './trolley'
+import { ZIU } from './ziu'
 
-export type State = { t: number; name: string; x: number; y: number; z: number; yaw: number; speed: number; car: CarKind | null; color: number; room: number; from: number[] | null; air: boolean }
+export type State = { t: number; name: string; x: number; y: number; z: number; yaw: number; speed: number; car: CarKind | null; color: number; room: number; from: number[] | null; air: boolean; bus: number[] | null; sled: boolean }
 
 const RELAYS = ['wss://relay.snort.social', 'wss://relay.primal.net', 'wss://relay.dwadziesciajeden.pl', 'wss://nostr.hifish.org', 'wss://soloco.nl', 'wss://relay.nostrhub.fr', 'wss://nostr.sathoarder.com', 'wss://nostr.data.haus']
 const LIMIT = 12
@@ -22,6 +26,7 @@ type Remote = {
   time: number
   state: State
   person: Person
+  sled?: ReturnType<typeof buildSledge>
   car: Car | null
   model: Car | null
   body: RAPIER.RigidBody | null
@@ -53,7 +58,7 @@ export class Friends {
   private visit = -1
   private sent: number[] = []
 
-  constructor(private scene: THREE.Scene, private indoors: THREE.Scene, private rooms: { door: number[] }[], private world: RAPIER.World, private cars: Car[], colors: number[], keys: Set<string>) {
+  constructor(private scene: THREE.Scene, private indoors: THREE.Scene, private rooms: { door: number[] }[], private world: RAPIER.World, private cars: Car[], colors: number[], keys: Set<string>, private trolleys: Trolleys, private ride: Ride) {
     this.colors = [...new Set(colors)]
     const link = new URL(location.href)
     let code = link.hash.slice(1)
@@ -168,16 +173,17 @@ export class Friends {
 
   private receive(id: string, data: State) {
     if (!data || typeof data !== 'object') return
-    const { t, x, y, z, yaw, speed, color, room, car, from, air } = data
+    const { t, x, y, z, yaw, speed, color, room, car, from, air, bus, sled } = data
     if (![t, x, y, z, yaw, speed, color, room].every((v) => Number.isFinite(v))) return
     if (t < 0 || t > 1e10) return
     if (!Number.isInteger(room) || room < -1 || room >= this.rooms.length) return
     if (room < 0 ? !within(x, z) || y < -60 || y > 250 : Math.abs(x) > 600 || Math.abs(z) > 100 || y < -320 || y > -270) return
     if (car !== null && !(typeof car === 'string' && Object.hasOwn(SPECS, car))) return
     const state: State = {
-      t, x, y, z, room, car, air: air === true, name: clean(data.name, 18) || 'Сосед',
+      t, x, y, z, room, car, air: air === true, sled: sled === true, name: clean(data.name, 18) || 'Сосед',
       yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), speed: THREE.MathUtils.clamp(speed, -70, 70), color: this.colors.includes(color) ? color : this.colors[0],
       from: Array.isArray(from) && from.length === 2 && from.every((v) => Number.isFinite(v)) ? [from[0], from[1]] : null,
+      bus: car === null && room < 0 && Array.isArray(bus) && bus.length === 7 && bus.every((v) => Number.isFinite(v)) && this.trolleys.list[bus[0]] && Math.abs(bus[3]) < 2 && Math.abs(bus[4]) < 8 && (bus[6] === -1 || !!ZIU.seats[bus[6]]) ? bus : null,
     }
     const late = performance.now() - t
     let r = this.remote.get(id)
@@ -199,6 +205,7 @@ export class Friends {
       return
     }
     if (t < r.state.t + 30) return
+    if (state.bus) this.trolleys.follow(state.bus[0], state.bus[1], x, z, this.ride.bus === this.trolleys.list[state.bus[0]] && this.ride.aboard > state.bus[2])
     r.offset = Math.min(r.offset + 0.5, late)
     r.jitter += (late - r.offset - r.jitter) * 0.08
     r.state = state
@@ -210,6 +217,7 @@ export class Friends {
     const r = this.remote.get(id)
     if (!r) return
     r.person.group.removeFromParent()
+    r.sled?.group.removeFromParent()
     r.person.group.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose() })
     r.label.removeFromParent()
     r.label.material.map!.dispose()
@@ -300,9 +308,17 @@ export class Friends {
         if (!collider.isEnabled() && Math.hypot(gap.x - this.me.x, gap.z - this.me.z) > 3.6 && this.cars.every((c) => !c.body || Math.hypot(c.group.position.x - gap.x, c.group.position.z - gap.z) > 5.5)) collider.setEnabled(true)
       }
 
+      const trolley = s.bus && !r.car ? this.trolleys.list[s.bus[0]] : null
       const place = s.room < 0 ? this.scene : this.indoors
       if (r.label.parent !== place) place.add(r.label)
-      if (!r.car && r.person.group.parent !== place) {
+      const chair = trolley?.chairs[s.bus![6]]
+      const sled = s.sled && !r.car && !trolley && s.room < 0 ? r.sled ??= buildSledge() : null
+      if (sled) {
+        this.scene.add(sled.group)
+        sled.group.position.set(x, y, z)
+        sled.group.rotation.set(-slope(x, z, Math.sin(yaw) * 0.45, Math.cos(yaw) * 0.45), yaw, 0, 'YXZ')
+      } else r.sled?.group.removeFromParent()
+      if (!r.car && !chair && !sled && r.person.group.parent !== place) {
         r.person.stand()
         r.person.group.scale.setScalar(1)
         place.add(r.person.group)
@@ -311,9 +327,15 @@ export class Friends {
       r.person.group.visible = here
       r.label.visible = here
       if (r.car) r.person.sit(r.car)
+      else if (chair) r.person.sit({ kind: 'gazelle', near: chair, steer: 0 }, -1)
+      else if (sled) r.person.sit({ kind: 'gazelle', near: sled.front, steer: 0, grip: sled.grip })
       else {
         r.person.group.position.set(x, y, z)
         r.person.group.rotation.set(0, yaw, 0)
+        if (trolley) {
+          r.person.group.position.set(s.bus![3], ZIU.floor, s.bus![4]).applyMatrix4(trolley.group.matrixWorld)
+          r.person.group.rotation.set(0, trolley.group.rotation.y + s.bus![5], 0)
+        }
         r.person.animate(dt, Math.abs(speed), !s.air)
       }
       r.label.position.set(x, y + (r.car ? SPECS[r.car.kind].tall + 0.4 : 2.05), z)

@@ -257,7 +257,7 @@ function materials(renderer: THREE.WebGLRenderer) {
       before.call(material, shader, context)
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 toward = inverseTransformDirection(normal, viewMatrix);
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.6) * ${LOOK.homes ? '0.055' : '0.0'} * (0.3 + 1.1 * max(dot(toward, normalize(vec3(-0.72, -0.25, 0.6))), 0.0) + 0.35 * max(toward.x, 0.0));`)
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.6) * uHour.x * ${LOOK.homes ? '0.055' : '0.0'} * (0.3 + 1.1 * max(dot(toward, normalize(vec3(-0.72, -0.25, 0.6))), 0.0) + 0.35 * max(toward.x, 0.0));`)
     }
     material.customProgramCacheKey = () => `gleam${material.uuid}`
     return material

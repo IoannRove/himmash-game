@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { LOOK } from './looks'
+import { LOOK, night } from './looks'
 import { height } from './terrain'
 import { signTexture, storeys } from './buildings'
 import { photo, thing } from './facade'
@@ -600,6 +600,6 @@ export async function createYard(scene: THREE.Scene, world: RAPIER.World) {
       home.forEach((m, i) => flock.setMatrixAt(i, dip.makeRotationX(Math.max(0, Math.sin(time * (2.2 + i * 0.23) + i * 2.1 + peck)) ** 6 * (peck ? 0.2 : 0.42)).premultiply(m)))
       flock.instanceMatrix.needsUpdate = true
     }
-    fire.intensity = 20 + Math.sin(time * 11) * 3 + Math.sin(time * 23.7) * 3
+    fire.intensity = (20 + Math.sin(time * 11) * 3 + Math.sin(time * 23.7) * 3) * (0.2 + 0.8 * night.value)
   }
 }

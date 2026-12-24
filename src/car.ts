@@ -182,7 +182,7 @@ class Shell {
 
   at(view: View, u: number, v: number) {
     const { x, y, z } = this.form.core
-    if (view === 'side') return this.hit([0, v, u], [1, 0, 0])
+    if (view === 'side') return this.hit([0, Math.min(v, this.top.read(u) - 0.012), u], [1, 0, 0])
     if (view === 'front') return this.hit([u, v, Math.min(z[1], this.front.read(v) - 0.4)], [0, 0, 1])
     if (view === 'rear') return this.hit([u, v, Math.max(z[0], this.rear.read(v) + 0.4)], [0, 0, -1])
     if (view === 'top') return this.hit([u, y[y.length - 1], v], [0, 1, 0])
@@ -350,7 +350,8 @@ function thin(skin: Skin, spare: number, bend: number) {
     const ring = rings[v]
     if (!ring.length) continue
     const under = n[v * 3 + 1] < -0.96
-    const [flat, turn] = under ? [0.012, 0.9] : [spare, bend]
+    const hidden = ring.every((t) => tag[t] === 'ledge' || tag[t] === 'well' || tag[t] === 'cowl')
+    const [flat, turn] = under ? [0.012, 0.9] : hidden ? [0.008, 0.95] : [spare, bend]
     const near = new Map<number, number[]>()
     for (const t of ring) for (const u of others(t, v)) near.has(u) ? near.get(u)!.push(t) : near.set(u, [t])
     const special = [...near].filter(([, ts]) => ts.length !== 2 || tag[ts[0]] !== tag[ts[1]]).map(([u]) => u)
@@ -471,13 +472,20 @@ class Workshop {
   decals: { name: string; quad: THREE.Matrix4; w: number; h: number }[] = []
   skins = new Map<string, Skin>()
 
-  constructor(public q: number) {}
+  constructor(public q: number, private cabin?: Cabin) {}
 
   get fine() { return this.q < 2 }
 
   shell(name: string, form: Form, open = false) {
     const skin = new Skin(new Shell(form), this.q, this.fine, open)
     this.skins.set(name, skin)
+    const { cabin } = this
+    const lower = this.skins.get('lower')!
+    if (this.fine && cabin && name === 'cabin') {
+      lower.cut((x, y, z, i) => Math.max(skin.shell.value(x, y + 0.02, z) + 0.006, 0.4 - lower.n[i * 3 + 1], cabin.rear ? -9 : cabin.back - z), 'ledge', ['paint'], 0.09)
+      lower.cut((x, y, z, i) => Math.max(skin.shell.value(x, y, z) - 0.045, 0.4 - lower.n[i * 3 + 1], cabin.front - 0.25 - z, x - cabin.half - 0.02), 'cowl', ['paint'], 0.07)
+      lower.cut((x, _, z) => Math.max(x - cabin.half, z - cabin.front, cabin.back - z), 'well', ['ledge'], 0.08)
+    }
     if (this.fine) for (const b of form.bulges ?? []) if (b.soft <= 0.035) {
       const inside = b.hub ? (x: number, y: number) => Math.hypot(x - b.hub![0], y - b.hub![1]) - b.hub![2] : within2(b.shape!)
       for (const edge of b.soft > 0.011 ? [-b.soft * 1.3, 0, b.soft * 1.3] : [-b.soft * 1.2, b.soft * 1.2]) skin.cut((x, y, z, i) => {
@@ -669,21 +677,21 @@ export const SPECS: Record<CarKind, Spec> = {
 
 type Cabin = { half: number; floor: number; belt: number; front: number; back: number; dash: number; seat: number; drive?: number; rear?: number; top: number }
 export const CABINS: Record<CarKind, Cabin> = {
-  nine: { half: 0.7, floor: 0.3, belt: 0.9, front: 0.95, back: -1.7, dash: 0.93, seat: -0.05, rear: -0.85, top: 1.38 },
+  nine: { half: 0.7, floor: 0.3, belt: 0.9, front: 0.95, back: -1.3, dash: 0.93, seat: -0.05, rear: -0.85, top: 1.38 },
   sedan: { half: 0.72, floor: 0.3, belt: 0.97, front: 1.05, back: -1.4, dash: 1.0, seat: -0.05, rear: -0.88, top: 1.46 },
-  suv: { half: 0.69, floor: 0.45, belt: 1.05, front: 0.62, back: -1.75, dash: 1.09, seat: -0.35, rear: -1.05, top: 1.58, drive: 0.33 },
+  suv: { half: 0.69, floor: 0.45, belt: 1.05, front: 0.62, back: -1.5, dash: 1.09, seat: -0.35, rear: -1.05, top: 1.58, drive: 0.33 },
   gazelle: { half: 0.94, floor: 0.7, belt: 1.4, front: 1.5, back: 0.12, dash: 1.44, seat: 0.55, top: 2.3, drive: 0.45 },
   vesta: { half: 0.74, floor: 0.3, belt: 1.03, front: 1.1, back: -1.5, dash: 1.06, seat: -0.05, rear: -0.95, top: 1.47 },
   logan: { half: 0.73, floor: 0.3, belt: 0.98, front: 1.08, back: -1.4, dash: 1.01, seat: -0.05, rear: -0.92, top: 1.48 },
   solaris: { half: 0.71, floor: 0.29, belt: 0.98, front: 1.1, back: -1.45, dash: 1.0, seat: -0.06, rear: -0.92, top: 1.43 },
-  jolion: { half: 0.77, floor: 0.38, belt: 1.08, front: 1.05, back: -1.95, dash: 1.12, seat: -0.05, rear: -1.0, top: 1.56, drive: 0.37 },
+  jolion: { half: 0.77, floor: 0.38, belt: 1.08, front: 1.05, back: -1.45, dash: 1.12, seat: -0.05, rear: -1.0, top: 1.56, drive: 0.37 },
 }
 
 const GLASS: Style = { c: 0x080b0d, r: 0.04, a: 0.24 }
 const TINT: Style = { c: 0x050607, r: 0.04, a: 0.3 }
 const LENS: Style = { c: 0xdfe6ea, r: 0.03, a: 0.1 }
 const DARKLAMP: Style = { c: 0x15171a, r: 0.35, m: 0.5 }
-const MIRROR: Style = { c: 0xe8ecef, r: 0.1, m: 1 }
+const MIRROR: Style = { c: 0xa4aeb6, r: 0.1, m: 1 }
 const RED: Style = { c: 0x9c0a08, r: 0.1, l: LAMP.tail, g: 1 }
 const STOP: Style = { c: 0xb50d09, r: 0.1, l: LAMP.stop, g: 1 }
 const AMBER: Style = { c: 0xd8630f, r: 0.1, l: LAMP.turn, g: 0.6 }
@@ -715,19 +723,23 @@ function arches(w: Workshop, name: string, hubs: number[][], radius: number, lip
 }
 
 function glasshouse(w: Workshop, side: Line[], wind: Line, back: Line, { tint = [GLASS, TINT], frame = 0.018, radius = 0.03, surround = RUBBER, lining = { c: 0x5a5a5c, r: 1 } as Style } = {}) {
+  const base = wind[0][1]
+  if (w.fine) w.cut('cabin', 'front', [[-0.1, base], [wind[1][0] + 0.2, base], [wind[1][0] + 0.2, base - 0.4], [-0.1, base - 0.4]], 'cowl', { step: 0.12, radius: 0, limit: (_x, _y, z) => side[0][0][0] + 0.05 - z })
   const panes: [View, Line, Style][] = [...side.map((s, i) => ['side', s, i ? tint[1] : tint[0]] as [View, Line, Style]), ['front', wind, tint[0]], ['rear', back, tint[1]]]
   panes.forEach(([view, shape, style], i) => {
     const grow = view === 'side' ? frame : 0.024
-    if (w.fine) w.cut('cabin', view as 'side', shape, 'frame', { grow, step: 0.07, radius: radius + grow, from: ['paint'] })
+    if (w.fine) w.cut('cabin', view as 'side', shape, 'frame', { grow, step: 0.07, radius: radius + grow, from: ['paint', 'cowl'] })
     w.cut('cabin', view as 'side', shape, `glass${i}`, { step: 0.07, radius, from: w.fine ? ['frame'] : ['paint'] })
     if (w.fine) w.emit('cabin', `glass${i}`, 'glass', style, { sink: view === 'side' ? 0.007 : 0.003, wall: surround })
     else w.emit('cabin', `glass${i}`, 'trim', { c: 0x0a0d10, r: 0.06, m: 0.4 })
   })
   w.emit('cabin', 'frame', 'trim', surround)
+  if (w.fine) w.emit('cabin', 'cowl', 'trim', PLASTIC)
   if (w.fine) {
     w.skins.set('lining', new Skin(w.skins.get('cabin')!.shell, 2.2, true, true))
-    for (const [view, shape] of panes) w.cut('lining', view as 'side', shape, 'hole', { grow: 0.012, radius, step: 0.08 })
+    for (const [view, shape] of panes) w.cut('lining', view as 'side', shape, 'hole', { grow: -0.01, radius, step: 0.08 })
     w.emit('lining', 'paint', 'trim', lining, { back: true, sink: 0.02 })
+    w.emit('lining', 'hole', 'trim', RUBBER, { cap: false, sink: 0.02, wall: RUBBER })
     w.skins.delete('lining')
   }
   w.emit('cabin', 'paint', 'paint', { c: 0xffffff })
@@ -735,27 +747,92 @@ function glasshouse(w: Workshop, side: Line[], wind: Line, back: Line, { tint = 
 
 function saloon(w: Workshop, { half, floor, belt, front, back, dash, seat, drive = 0.36, rear = 0, top }: Cabin) {
   if (!w.fine) return
-  const [p, n, tri] = [[] as number[], [] as number[], [] as number[]]
-  const quad = (q: number[][], m: number[]) => { const b = p.length / 3; q.forEach((v) => { p.push(...v); n.push(...m) }); tri.push(b, b + 1, b + 2, b, b + 2, b + 3) }
-  quad([[0, floor, front], [half, floor, front], [half, floor, back], [0, floor, back]], [0, 1, 0])
+  if (!rear) half -= 0.014
+  const [TUB, SOFT, HARD, WEAVE]: Style[] = [{ c: 0x242528, r: 0.95 }, { c: 0x2a2b2e, r: 0.85 }, { c: 0x1a1b1d, r: 0.6 }, { c: 0x3d4047, r: 0.95 }]
+  const quad = (q: number[][], m: number[], style = TUB, twin = true) => w.sheets.trim.add(q.flat(), [m, m, m, m].flat(), [0, 1, 2, 0, 2, 3], style, twin)
+  quad([[0, floor, front], [half, floor, front], [half, floor, back], [0, floor, back]], [0, 1, 0], { c: 0x17181a, r: 1 })
   quad([[half, floor, back], [half, floor, front], [half, belt, front], [half, belt, back]], [-1, 0, 0])
   quad([[0, floor, back], [half, floor, back], [half, belt, back], [0, belt, back]], [0, 0, 1])
   quad([[half, floor, front], [0, floor, front], [0, belt, front], [half, belt, front]], [0, 0, -1])
-  w.sheets.trim.add(p, n, tri, { c: 0x121214, r: 0.95 })
-  w.lump([half * 2 - 0.04, 0.24, 0.42], [0, dash - 0.12, front - 0.2], { c: 0x19191b, r: 0.85 }, { power: 5, twin: false })
-  w.lump([0.36, 0.1, 0.22], [drive, dash + 0.01, front - 0.3], { c: 0x141416, r: 0.85 }, { power: 4, twin: false, detail: 0.8 })
-  w.block([0.26, 0.055, 0.004], [drive, dash - 0.005, front - 0.418], { c: 0x7fb4ff, r: 0.5, l: LAMP.dash, g: 1 }, { twin: false, turn: [-0.3, 0, 0] })
-  w.block([0.17, 0.09, 0.004], [0, dash - 0.05, front - 0.414], { c: 0xffa648, r: 0.5, l: LAMP.dash, g: 0.6 }, { twin: false, turn: [-0.2, 0, 0] })
-  w.mesh(new THREE.TorusGeometry(0.18, 0.014, 5, 18).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.42).setPosition(drive, dash - 0.02, front - 0.56)), { c: 0x0b0b0c, r: 0.6 }, false)
-  w.block([0.34, 0.03, 0.02], [drive, dash - 0.03, front - 0.555], { c: 0x0e0e0f, r: 0.7 }, { twin: false, turn: [-0.42, 0, 0] })
-  w.lump([0.12, 0.09, 0.04], [drive, dash - 0.035, front - 0.55], { c: 0x0e0e0f, r: 0.7 }, { twin: false, turn: [-0.42, 0, 0], detail: 0.6 })
-  for (const [z, wide, lift] of [[seat, 0.48, 0], ...(rear ? [[rear, 0.62, 0]] : [])]) {
-    const high = top - belt > 0.8 ? belt + 0.05 : belt
-    w.lump([wide, 0.16, 0.5], [drive, floor + 0.2 + lift, z], CLOTH, { power: 4, detail: 0.7 })
-    w.lump([wide, high - floor - 0.08, 0.13], [drive, (high + floor) / 2 + 0.12, z - 0.29], CLOTH, { power: 4, turn: [-0.2, 0, 0], detail: 0.7 })
-    w.lump([0.26, 0.17, 0.09], [drive, high + 0.15, z - 0.36], CLOTH, { power: 3.5, turn: [-0.15, 0, 0], detail: 0.7 })
+  w.emit('lower', 'cowl', 'trim', PLASTIC)
+  w.emit('lower', 'ledge', 'trim', SOFT)
+  w.emit('lower', 'well', 'trim', SOFT, { cap: false, sink: 0.24, along: [0, -1, 0], wall: TUB })
+  const { shell } = w.skins.get('cabin')!
+  if (rear) {
+    const tail = w.skins.get('lower')!.shell.at('rear', half - 0.12, belt - 0.05)[2] + 0.12
+    quad([[0, belt - 0.05, back], [half - 0.02, belt - 0.05, back], [half - 0.12, belt - 0.05, tail], [0, belt - 0.05, tail]], [0, 1, 0])
   }
-  w.lump([0.24, 0.065, 0.03], [0, top - 0.13, w.skins.get('cabin')!.shell.at('front', 0, top - 0.13)[2] - 0.07], RUBBER, { twin: false, detail: 0.6 })
+  else {
+    quad([[half - 0.002, belt, back], [half - 0.002, belt, front], [half + 0.045, belt, front], [half + 0.045, belt, back]], [0, 1, 0], SOFT)
+    const roof = shell.at('top', 0, back)[1] - 0.03
+    const edge = [belt - 0.12, 1.8, 2.2, 2.4, 2.52, 2.6, roof].map((y) => [shell.at('side', back, y)[0] - 0.012, y, back])
+    edge.slice(1).forEach((b, i) => quad([[0, edge[i][1], back], edge[i], b, [0, b[1], back]], [0, 0, 1], { c: 0x4a4c50, r: 0.8 }))
+  }
+
+  w.lump([half * 2 - 0.04, 0.24, 0.42], [0, dash - 0.12, front - 0.2], SOFT, { power: 5, twin: false, detail: 1.1 })
+  w.block([half * 2 - 0.16, 0.012, 0.01], [0, dash - 0.165, front - 0.41], SILVER, { twin: false })
+  const set = (at: number[], lean: number) => {
+    const place = new THREE.Matrix4().makeRotationX(lean).setPosition(at[0], at[1], at[2])
+    const on = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(place).toArray()
+    return {
+      box: (size: number[], x: number, y: number, z: number, style: Style) => w.block(size, on(x, y, z), style, { turn: [lean, 0, 0], twin: false }),
+      knob: (r: number, x: number, y: number, z: number, style: Style) => w.turned([[r, 0], [r * 0.85, 0.018], [0, 0.018]], on(x, y, z), style, { turn: [-lean, Math.PI, 0], twin: false, seg: 8 }),
+      face: (name: string, wide: number, high: number, x: number, y: number, z: number) => w.decals.push({ name, w: wide, h: high, quad: place.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(x, y, z)) }),
+    }
+  }
+  const binnacle = set([drive, dash + 0.035, front - 0.39], 0.25)
+  binnacle.box([0.33, 0.125, 0.07], 0, 0, 0, HARD)
+  binnacle.box([0.35, 0.014, 0.12], 0, 0.068, -0.03, SOFT)
+  for (const s of [1, -1]) binnacle.box([0.014, 0.13, 0.1], s * 0.168, 0, -0.02, SOFT)
+  binnacle.face('dials', 0.312, 0.104, 0, 0, -0.037)
+  const stack = set([0, dash - 0.17, front - 0.395], 0.12)
+  stack.box([0.24, 0.3, 0.07], 0, 0, 0, HARD)
+  stack.face('radio', 0.2, 0.07, 0, 0.004, -0.0365)
+  for (const x of [-0.07, 0, 0.07]) {
+    stack.knob(0.024, x, -0.082, -0.035, { c: 0x3a3d40, r: 0.45 })
+    stack.box([0.004, 0.02, 0.004], x, -0.073, -0.054, { c: 0xe8e8e8, r: 0.5 })
+  }
+  const vents = set([0, dash - 0.09, front - 0.408], 0.12)
+  for (const x of [-half + 0.15, -0.056, 0.056, half - 0.12]) {
+    vents.box([0.1, 0.06, 0.03], x, 0.003, x * x < 0.01 ? -0.025 : 0, { c: 0x050506, r: 0.9 })
+    for (const y of [-0.016, 0.003, 0.022]) vents.box([0.092, 0.005, 0.012], x, y, x * x < 0.01 ? -0.041 : -0.016, { c: 0x4b4e52, r: 0.5 })
+  }
+  w.block([0.34, 0.11, 0.02], [-drive, dash - 0.235, front - 0.385], HARD, { twin: false, turn: [0.35, 0, 0] })
+  w.block([0.07, 0.014, 0.014], [-drive, dash - 0.205, front - 0.39], SILVER, { twin: false, turn: [0.35, 0, 0] })
+
+  const hub = new THREE.Matrix4().makeRotationX(0.42).setPosition(drive, dash - 0.02, front - 0.56)
+  w.mesh(new THREE.TorusGeometry(0.18, 0.014, 5, 24).applyMatrix4(hub), { c: 0x101011, r: 0.5 }, false)
+  for (const a of [0.12, Math.PI - 0.12, -Math.PI / 2]) w.block([0.16, 0.034, 0.014], new THREE.Vector3(Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0.006).applyMatrix4(hub).toArray(), HARD, { twin: false, turn: [0.42, 0, a] })
+  w.lump([0.13, 0.1, 0.045], [drive, dash - 0.02, front - 0.56], HARD, { twin: false, turn: [0.42, 0, 0], detail: 0.7 })
+  w.turned([[0.026, 0], [0.034, 0.2]], [drive, dash - 0.03, front - 0.55], HARD, { twin: false, turn: [0.42, 0, 0], seg: 8 })
+  for (const s of [1, -1]) w.block([0.15, 0.012, 0.018], [drive + s * 0.11, dash - 0.02, front - 0.5], HARD, { twin: false, turn: [0.42, 0, s * 0.2] })
+  for (const x of [-0.13, 0, 0.1]) w.block([0.055, 0.075, 0.014], [drive + x, floor + 0.13, front - 0.2], SILVER, { twin: false, turn: [-0.5, 0, 0] })
+
+  w.block([0.2, 0.18, front - seat + 0.15], [0, floor + 0.09, (front + seat) / 2 - 0.1], SOFT, { twin: false })
+  const stick = [0, floor + 0.17, front - 0.62]
+  w.lump([0.12, 0.09, 0.13], [stick[0], stick[1] + 0.035, stick[2]], { c: 0x0d0d0e, r: 0.9 }, { twin: false, power: 2.4, taper: 0.7, detail: 0.6 })
+  w.turned([[0.009, 0], [0.007, 0.21]], stick, SILVER, { twin: false, turn: [-Math.PI / 2 - 0.16, 0, 0], seg: 6 })
+  w.lump([0.045, 0.06, 0.045], [0, stick[1] + 0.225, stick[2] - 0.036], { c: 0x0b0b0c, r: 0.35 }, { twin: false, power: 2.4, detail: 0.7 })
+  w.block([0.032, 0.03, 0.24], [-0.02, floor + 0.235, seat + 0.1], { c: 0x0d0d0e, r: 0.6 }, { twin: false, turn: [-0.22, 0, 0] })
+
+  for (const [z, long] of [[seat + 0.32, 0.74], ...(rear ? [[rear + 0.2, 0.5]] : [])]) {
+    w.block([0.016, 0.17, long], [half - 0.008, belt - 0.15, z], WEAVE)
+    w.lump([0.08, 0.06, long * 0.62], [half - 0.035, belt - 0.27, z - 0.04], SOFT, { power: 5, detail: 0.55 })
+    w.block([0.02, 0.024, 0.11], [half - 0.022, belt - 0.1, z + long * 0.32], { c: 0x6a6d70, r: 0.45, m: 0.5 })
+    w.block([0.045, 0.13, long * 0.8], [half - 0.02, floor + 0.12, z], HARD)
+  }
+  w.turned([[0.075, 0], [0.068, 0.012], [0, 0.004]], [half - 0.002, floor + 0.27, seat + 0.64], { c: 0x0b0b0c, r: 0.7 }, { turn: [0, -Math.PI / 2, 0], seg: 12 })
+
+  for (const [z, wide] of [[seat, 0.48], ...(rear ? [[rear, 0.62]] : [])]) {
+    const high = top - belt > 0.8 ? belt + 0.05 : belt
+    w.lump([wide, 0.16, 0.5], [drive, floor + 0.2, z], CLOTH, { power: 4, detail: 0.7 })
+    w.lump([wide, high - floor - 0.08, 0.13], [drive, (high + floor) / 2 + 0.12, z - 0.29], CLOTH, { power: 4, turn: [-0.2, 0, 0], detail: 0.75 })
+    w.block([wide * 0.5, (high - floor) * 0.62, 0.012], [drive, (high + floor) / 2 + 0.12 + Math.sin(0.2) * 0.064, z - 0.29 + Math.cos(0.2) * 0.064], WEAVE, { turn: [-0.2, 0, 0] })
+    w.lump([0.26, 0.17, 0.09], [drive, high + 0.15, z - 0.36], CLOTH, { power: 3.5, turn: [-0.15, 0, 0], detail: 0.8 })
+  }
+  const view = [0, top - 0.13, shell.at('front', 0, top - 0.13)[2] - 0.07]
+  w.lump([0.24, 0.065, 0.03], view, RUBBER, { twin: false, power: 5, detail: 0.8 })
+  w.block([0.215, 0.05, 0.004], [0, view[1], view[2] - 0.015], { c: 0x8f9aa3, r: 0.12, m: 1 }, { twin: false })
 }
 
 function tyre(w: Workshop, radius: number, wide: number, rim: number, x = 0) {
@@ -894,7 +971,7 @@ builders.nine = (w) => {
   w.rail('cabin', 'side', [[-0.2, 0.92], [-0.168, 1.34]], RUBBER, { w: 0.05, h: 0.004 })
   w.lump([0.2, 0.125, 0.085], [0.865, 0.985, 0.56], PLASTIC, { power: 4.5, turn: [0, 0.12, 0] })
   w.block([0.165, 0.095, 0.004], [0.866, 0.985, 0.516], MIRROR, { turn: [0, 0.12, 0] })
-  w.lump([0.09, 0.07, 0.06], [0.745, 0.95, 0.57], PLASTIC, { detail: 0.6 })
+  w.lump([0.09, 0.07, 0.06], [0.765, 0.95, 0.57], PLASTIC, { detail: 0.6 })
   for (const [x, l] of [[0.52, 0.56], [-0.06, 0.54]]) {
     w.rail('cabin', 'front', [[x, 0.985], [x - l, 1.0]], RUBBER, { w: 0.012, h: 0.014, lift: 0.006, twin: false })
     w.rail('cabin', 'front', [[x, 0.972], [x - l * 0.45, 0.994]], RUBBER, { w: 0.014, h: 0.01, lift: 0.02, twin: false })
@@ -977,7 +1054,7 @@ builders.sedan = (w) => {
     crown: [[[1, 0], [0.4, 0.015], [0, 0.045], [-0.9, 0.045], [-1.5, 0]], 0.2],
     sweep: [[[1.1, 0.3], [0.3, 0.14], [0, 0.02], [-0.7, 0], [-1.0, -0.12], [-1.5, -0.17]], 0.15],
     round: { front: 0.04, rear: 0.04, side: 0.05, nose: 0.02, tail: 0.02, floor: 0.01 },
-    core: { x: 0.28, y: [0.93, 1.12], z: [-1.0, 0.3] },
+    core: { x: 0.28, y: [0.93, 1.12], z: [-0.8, 0] },
   }, true)
   w.cut('lower', 'front', [[-0.1, 0.765], [0.35, 0.765], [0.44, 0.745], [0.36, 0.655], [0.32, 0.625], [-0.1, 0.612]], 'grille', { step: 0.02, radius: 0.012 })
   w.cut('lower', 'front', [[0.375, 0.652], [0.46, 0.628], [0.64, 0.652], [0.79, 0.715], [0.845, 0.83], [0.78, 0.862], [0.66, 0.84], [0.48, 0.752]], 'lamp', { step: 0.02, radius: 0.025, limit: (_, y, z) => 1.56 - z + (0.86 - y) * 0.6 })
@@ -1253,7 +1330,7 @@ builders.vesta = (w) => {
     crown: [[[1, 0], [0.4, 0.015], [0, 0.045], [-0.9, 0.045], [-1.6, 0]], 0.2],
     sweep: [[[1.1, 0.34], [0.35, 0.16], [0, 0.02], [-0.7, 0], [-1.1, -0.14], [-1.7, -0.2]], 0.15],
     round: { front: 0.04, rear: 0.04, side: 0.055, nose: 0.02, tail: 0.02, floor: 0.01 },
-    core: { x: 0.28, y: [0.99, 1.12], z: [-1.2, 0.3] },
+    core: { x: 0.28, y: [0.99, 1.12], z: [-0.95, 0] },
   }, true)
   w.cut('lower', 'front', [[-0.1, 0.795], [0.36, 0.79], [0.445, 0.755], [0.395, 0.68], [0.37, 0.61], [-0.1, 0.6]], 'grille', { step: 0.02, radius: 0.015 })
   w.cut('lower', 'front', [[0.41, 0.7], [0.475, 0.775], [0.62, 0.86], [0.8, 0.94], [0.885, 0.93], [0.87, 0.83], [0.78, 0.745], [0.6, 0.7]], 'lamp', { step: 0.02, radius: 0.02, limit: (_, y, z) => 1.66 - z + (0.92 - y) * 0.7 })
@@ -1342,7 +1419,7 @@ builders.logan = (w) => {
     crown: [[[1, 0], [0.4, 0.015], [0, 0.045], [-0.9, 0.045], [-1.5, 0]], 0.2],
     sweep: [[[1.1, 0.24], [0.3, 0.12], [0, 0.02], [-0.8, 0], [-1.1, -0.1], [-1.5, -0.14]], 0.15],
     round: { front: 0.04, rear: 0.045, side: 0.055, nose: 0.02, tail: 0.02, floor: 0.01 },
-    core: { x: 0.28, y: [0.935, 1.12], z: [-1.05, 0.3] },
+    core: { x: 0.28, y: [0.935, 1.12], z: [-0.8, 0] },
   }, true)
   w.cut('lower', 'front', [[-0.38, 0.775], [0.38, 0.775], [0.2, 0.685], [0, 0.65], [-0.2, 0.685]], 'grille', { step: 0.02, radius: 0.03 })
   w.cut('lower', 'front', [[0.415, 0.655], [0.8, 0.665], [0.83, 0.835], [0.74, 0.85], [0.545, 0.812]], 'lamp', { step: 0.02, radius: 0.025, limit: (_, __, z) => 1.7 - z })
@@ -1426,7 +1503,7 @@ builders.solaris = (w) => {
     crown: [[[1, 0], [0.4, 0.015], [0, 0.045], [-0.9, 0.045], [-1.6, 0]], 0.2],
     sweep: [[[1.1, 0.34], [0.35, 0.16], [0, 0.02], [-0.7, 0], [-1.1, -0.14], [-1.6, -0.2]], 0.15],
     round: { front: 0.04, rear: 0.04, side: 0.055, nose: 0.02, tail: 0.02, floor: 0.01 },
-    core: { x: 0.27, y: [0.935, 1.1], z: [-1.1, 0.3] },
+    core: { x: 0.27, y: [0.935, 1.1], z: [-0.8, 0] },
   }, true)
   w.cut('lower', 'front', [[-0.1, 0.775], [0.2, 0.775], [0.42, 0.735], [0.3, 0.655], [0.2, 0.618], [-0.1, 0.612]], 'grille', { step: 0.02, radius: 0.025 })
   w.cut('lower', 'front', [[0.43, 0.68], [0.5, 0.755], [0.62, 0.84], [0.74, 0.92], [0.88, 0.96], [0.86, 0.82], [0.78, 0.72], [0.62, 0.66], [0.48, 0.65]], 'lamp', { step: 0.02, radius: 0.025, limit: (_, y, z) => 1.44 - z + (0.94 - y) * 1.5 })
@@ -1506,7 +1583,7 @@ builders.jolion = (w) => {
     crown: [[[1, 0], [0.4, 0.015], [0, 0.04], [-1.6, 0.04]], 0.2],
     sweep: [[[1.1, 0.32], [0.35, 0.16], [0, 0.02], [-2, 0]], 0.15],
     bow: [0, 0.16, 2, 2.6], round: { front: 0.04, rear: 0.05, side: 0.055, nose: 0.02, tail: 0.03, floor: 0.01 },
-    core: { x: 0.3, y: [1.05, 1.15, 1.24], z: [-1.5, 0.22] },
+    core: { x: 0.3, y: [1.05, 1.15, 1.24], z: [-1.5, -0.05] },
   }, true)
   w.cut('lower', 'front', [[-0.1, 0.94], [0.42, 0.935], [0.56, 0.86], [0.545, 0.7], [0.44, 0.5], [-0.1, 0.49]], 'grille', { step: 0.02, radius: 0.03 })
   w.cut('lower', 'front', [[0.6, 0.845], [0.66, 0.935], [0.8, 0.975], [0.92, 1.0], [0.9, 0.92], [0.8, 0.86], [0.7, 0.825]], 'lamp', { step: 0.02, radius: 0.018, limit: (_, y, z) => 1.6 - z + (0.99 - y) * 1.2 })
@@ -1639,7 +1716,7 @@ const pane = (clean: boolean) => {
 }
 
 const SHEET = [2048, 1024]
-const marks: Record<string, [number, number, number, number]> = { ladaold: [0, 600, 256, 128], ladatext: [256, 600, 256, 60], samara: [512, 600, 340, 60], ladanew: [0, 740, 360, 200], ladawide: [860, 600, 900, 90], granta: [380, 740, 340, 70], vesta: [380, 820, 340, 70], niva: [380, 900, 340, 110], renault: [740, 740, 150, 200], logan: [900, 740, 300, 70], hyundai: [900, 820, 240, 130], solaris: [1160, 740, 360, 70], haval: [1160, 820, 420, 80], jolion: [1160, 910, 340, 70], gaz: [1600, 720, 160, 200], next: [1780, 720, 260, 70], gazelle: [1600, 930, 420, 80], blank: [1780, 800, 200, 90] }
+const marks: Record<string, [number, number, number, number]> = { dials: [0, 466, 396, 132], radio: [400, 466, 376, 132], ladaold: [0, 600, 256, 128], ladatext: [256, 600, 256, 60], samara: [512, 600, 340, 60], ladanew: [0, 740, 360, 200], ladawide: [860, 600, 900, 90], granta: [380, 740, 340, 70], vesta: [380, 820, 340, 70], niva: [380, 900, 340, 110], renault: [740, 740, 150, 200], logan: [900, 740, 300, 70], hyundai: [900, 820, 240, 130], solaris: [1160, 740, 360, 70], haval: [1160, 820, 420, 80], jolion: [1160, 910, 340, 70], gaz: [1600, 720, 160, 200], next: [1780, 720, 260, 70], gazelle: [1600, 930, 420, 80], blank: [1780, 800, 200, 90] }
 
 function sheet() {
   const canvas = document.createElement('canvas')
@@ -1783,15 +1860,103 @@ function sheet() {
     g.moveTo(-w * 0.6, h * 0.45); g.quadraticCurveTo(-w * 0.2, h * 0.1, -w * 0.15, -h * 0.35); g.lineTo(-w * 0.45, -h * 0.75); g.lineTo(0, -h * 0.5); g.lineTo(w * 0.5, -h * 0.8); g.lineTo(w * 0.25, -h * 0.3); g.lineTo(w * 0.62, -h * 0.05); g.lineTo(w * 0.2, h * 0.05); g.quadraticCurveTo(w * 0.35, h * 0.4, w * 0.1, h * 0.68); g.closePath()
     g.fill()
   })
+  const label = (text: string, x: number, y: number, size: number, color: string) => {
+    g.font = `700 ${size}px Arial, sans-serif`
+    g.fillStyle = color
+    g.fillText(text, x, y)
+  }
+  at('dials', () => {
+    g.fillStyle = '#0b0c0e'
+    g.fillRect(-198, -66, 396, 132)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    for (const [cx, steps, each, needle] of [[-122, 9, 20, 0], [122, 8, 1, 0.13]]) {
+      g.lineWidth = 3
+      g.strokeStyle = '#8d959c'
+      g.beginPath()
+      g.arc(cx, 0, 61, 0, TAU)
+      g.stroke()
+      for (let i = 0; i <= steps * 2; i++) {
+        const a = Math.PI * (0.75 + (1.5 * i) / (steps * 2))
+        const [c, d] = [Math.cos(a), Math.sin(a)]
+        g.lineWidth = i % 2 ? 2 : 4
+        g.strokeStyle = each === 1 && i > 12 ? '#ff3b26' : '#f2f5f7'
+        g.beginPath()
+        g.moveTo(cx + c * 57, d * 57)
+        g.lineTo(cx + c * (i % 2 ? 51 : 47), d * (i % 2 ? 51 : 47))
+        g.stroke()
+        if (i % 2 === 0) label(String((i / 2) * each), cx + c * 36, d * 36, each === 1 ? 15 : 12, '#f2f5f7')
+      }
+      const a = Math.PI * (0.75 + 1.5 * needle)
+      g.lineWidth = 5
+      g.strokeStyle = '#ff4a1f'
+      g.beginPath()
+      g.moveTo(cx - Math.cos(a) * 10, -Math.sin(a) * 10)
+      g.lineTo(cx + Math.cos(a) * 48, Math.sin(a) * 48)
+      g.stroke()
+      g.fillStyle = '#25282b'
+      g.beginPath()
+      g.arc(cx, 0, 9, 0, TAU)
+      g.fill()
+    }
+    label('км/ч', -122, 50, 12, '#aab2b8')
+    label('x1000', 122, 50, 12, '#aab2b8')
+    g.fillStyle = '#7fb4ff'
+    g.fillRect(-50, 14, 100, 40)
+    label('186 420', 0, 26, 19, '#0d1a2c')
+    label('-14°C', 0, 44, 15, '#0d1a2c')
+    label('F', 46, -38, 14, '#f2f5f7')
+    label('E', -46, -38, 14, '#ff3b26')
+    for (let i = 0; i < 7; i++) {
+      g.fillStyle = i < 5 ? '#f2f5f7' : '#454b50'
+      g.fillRect(-35 + i * 10.5, -44, 7, 12)
+    }
+    label('◄', -22, -10, 20, '#2fd05c')
+    label('►', 22, -10, 20, '#2fd05c')
+  })
+  at('radio', () => {
+    g.fillStyle = '#111214'
+    g.fillRect(-188, -66, 376, 132)
+    g.fillStyle = '#ffa648'
+    g.fillRect(-116, -52, 232, 56)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    label('FM 102.5', 0, -23, 44, '#2a1200')
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = '#34383c'
+      g.fillRect(-115 + i * 39, 16, 34, 34)
+      label(String(i + 1), -98 + i * 39, 34, 21, '#ffc080')
+    }
+    for (const x of [-152, 152]) {
+      g.fillStyle = '#5b6066'
+      g.beginPath()
+      g.arc(x, -14, 28, 0, TAU)
+      g.fill()
+      g.fillStyle = '#25282b'
+      g.beginPath()
+      g.arc(x, -14, 22, 0, TAU)
+      g.fill()
+      g.fillStyle = '#ffc080'
+      g.fillRect(x - 2, -35, 4, 14)
+    }
+    label('VOL', -152, 32, 16, '#c9ced2')
+    label('TUNE', 152, 32, 16, '#c9ced2')
+  })
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 8
   return texture
 }
 
-const badges = (clean: boolean, map: THREE.Texture) => {
+const badges = (clean: boolean, map: THREE.Texture, glow: number) => {
   const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.42, metalness: 0.25, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.05 })
   if (clean) material.defines = { ...material.defines, CLEAN: '' }
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.glow = { value: glow }
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float glow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vMapUv.y > 0.4155 && vMapUv.y < 0.5449) totalEmissiveRadiance += texture2D(map, vMapUv).rgb * glow;')
+  }
   return material
 }
 
@@ -1844,7 +2009,7 @@ function blanket(near: Workshop) {
 function build(kind: CarKind) {
   const cached = cache.get(kind)
   if (cached) return cached
-  const [near, far] = [new Workshop(kind === 'gazelle' ? 1.5 : 1.22), new Workshop(kind === 'gazelle' ? 5.2 : kind === 'jolion' ? 5.7 : 4.2)]
+  const [near, far] = [new Workshop(kind === 'gazelle' ? 1.5 : 1.22, CABINS[kind]), new Workshop(kind === 'gazelle' ? 5.2 : kind === 'jolion' ? 5.7 : 4.2)]
   const make = builders[kind] ?? builders.nine!
   make(near)
   make(far)
@@ -1875,7 +2040,7 @@ const once = <T>(make: () => T) => { let made: T | undefined; return () => (made
 const both = <T>(make: (clean: boolean) => T) => { const made = new Map<boolean, T>(); return (clean: boolean) => { if (!made.has(clean)) made.set(clean, make(clean)); return made.get(clean)! } }
 const atlas = once(sheet)
 const glassLook = both(pane)
-const badgeLook = both((clean) => badges(clean, atlas()))
+const badgeLook = { off: both((clean) => badges(clean, atlas(), 0)), on: both((clean) => badges(clean, atlas(), 0.55)) }
 const trims = new Map<string, THREE.MeshStandardMaterial>()
 const trimLook = (lights: Lights, clean: boolean) => { const k = lights + clean; if (!trims.has(k)) trims.set(k, trim(lights, clean)); return trims.get(k)! }
 const coats = new Map<string, THREE.MeshPhysicalMaterial>()
@@ -1959,6 +2124,7 @@ export class Car {
   body: RAPIER.RigidBody | null = null
   vehicle: RAPIER.DynamicRayCastVehicleController | null = null
   pilot: { gas: number; turn: number } | null = null
+  locked = false
   speed = 0
   steer = 0
   spin = 0
@@ -2007,7 +2173,7 @@ export class Car {
     for (const mesh of this.parts) {
       if (mesh.name === 'paint') mesh.material = paintLook(this.color, clean)
       else if (mesh.name === 'glass') mesh.material = glassLook(clean)
-      else if (mesh.name === 'badge') mesh.material = badgeLook(clean)
+      else if (mesh.name === 'badge') mesh.material = badgeLook[this.lights === 'off' ? 'off' : 'on'](clean)
       else if (mesh.name === 'snow') { mesh.material = snowLook(); mesh.visible = this.snowy }
       else mesh.material = trimLook(mesh.name === 'wheel' ? 'off' : this.lights, clean)
     }
@@ -2016,7 +2182,10 @@ export class Car {
   private shine(lights: Lights) {
     if (lights === this.lights) return
     this.lights = lights
-    for (const mesh of this.parts) if (mesh.name === 'trim') mesh.material = trimLook(lights, !this.snowy)
+    for (const mesh of this.parts) {
+      if (mesh.name === 'trim') mesh.material = trimLook(lights, !this.snowy)
+      if (mesh.name === 'badge') mesh.material = badgeLook[lights === 'off' ? 'off' : 'on'](!this.snowy)
+    }
   }
 
   brush() {

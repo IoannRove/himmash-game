@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import far from './far.json'
 import { photo } from './facade'
 import { lamps } from './lamps'
-import { LOOK } from './looks'
+import { air, LOOK } from './looks'
 import { COURSE, TENTS } from './park'
 import { Person } from './person'
 import { scatter } from './props'
@@ -17,14 +17,13 @@ const CAMPS: [number, number, number, number, number][] = [
   [-341, 440, 0.5, 1, 2], [-462, 262, 1.4, 2, 3], [-486, 452, 1.7, 0, 1], [-440, 78, 0.9, 1, 1], [-352, 20, 0.7, 2, 0],
   [-322, -262, 0.8, 0, 2], [-196, -402, 0.4, 1, 1], [52, -548, -0.3, 2, 2], [118, -676, -0.9, 0, 1], [-404, -86, 1.2, 1, 1],
 ]
-const HAZE = LOOK.haze * 0.3
 const VEIL = `
+  uniform vec3 uTone, uAway, uToward; uniform vec2 uSunWay; uniform float uHaze;
   vec3 veil(vec3 d){
-    float toward = clamp(0.5 + 0.5 * dot(d.xz, vec2(${new THREE.Vector2(LOOK.sun[0], LOOK.sun[2]).normalize().toArray().map((n) => n.toFixed(4)).join(', ')})) / max(length(d.xz), 1e-4), 0.0, 1.0);
-    return mix(vec3(${LOOK.horizon[0].map((n) => n.toFixed(4)).join(', ')}), vec3(${LOOK.horizon[1].map((n) => n.toFixed(4)).join(', ')}), pow(toward, 2.2));
+    float toward = clamp(0.5 + 0.5 * dot(d.xz, uSunWay) / max(length(d.xz), 1e-4), 0.0, 1.0);
+    return mix(uAway, uToward, pow(toward, 2.2));
   }
-  float haze(float gap){ return 1.0 - exp(-gap * gap * ${(HAZE * HAZE).toExponential(4)}); }`
-const TONE = `vec3(${LOOK.fog.map((n) => n.toFixed(4)).join(', ')})`
+  float haze(float gap){ return 1.0 - exp(-gap * gap * uHaze * uHaze); }`
 
 export function createShore(scene: THREE.Scene, world: RAPIER.World) {
   let seed = 90317
@@ -65,7 +64,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
   }
 
   const veiled = (uniforms: Record<string, THREE.IUniform>, vertexShader: string, fragmentShader: string, options: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({
-    uniforms, vertexShader: `varying vec3 vAt;\n${vertexShader}`, fragmentShader: `varying vec3 vAt;\n${VEIL}\n${fragmentShader}`, ...options,
+    uniforms: { ...air, ...uniforms }, vertexShader: `varying vec3 vAt;\n${vertexShader}`, fragmentShader: `varying vec3 vAt;\nuniform vec2 uHour;\n${VEIL}\n${fragmentShader}`, ...options,
   })
 
   const [bank, faces]: number[][] = [[], []]
@@ -104,7 +103,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
     void main(){
       vec3 d = vAt - cameraPosition;
       float patchy = 0.86 + 0.1 * sin(vAt.x * 0.071 + sin(vAt.z * 0.043) * 2.0) + 0.08 * sin(vAt.z * 0.13 + vAt.x * 0.05);
-      gl_FragColor = vec4(mix(${TONE} * 1.5 * patchy * (0.8 + 0.2 * abs(vN.y)), veil(d), haze(length(d))), 1.0);
+      gl_FragColor = vec4(mix(uTone * 1.5 * patchy * (0.8 + 0.2 * abs(vN.y)), veil(d), haze(length(d))), 1.0);
     }`, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }))
   scene.add(shoreland)
 
@@ -197,7 +196,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
       vec2 size = fwidth(vUv) * vec2(1024.0, 512.0);
       if (t.a * (1.0 + 0.5 * max(0.0, log2(max(size.x, size.y)))) < 0.4) discard;
       vec3 d = vAt - cameraPosition;
-      gl_FragColor = vec4(mix(${TONE} * (0.16 + 0.95 * t.r * t.r) * (0.75 + 0.35 * vHigh), veil(d), haze(length(d))), 1.0);
+      gl_FragColor = vec4(mix(uTone * (0.16 + 0.95 * t.r * t.r) * (0.75 + 0.35 * vHigh), veil(d), haze(length(d))), 1.0);
     }`, { side: THREE.DoubleSide }))
   grove.frustumCulled = false
   scene.add(grove)
@@ -251,7 +250,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
     void main(){
       if (vUv.y > 0.34 && texture2D(ridge, vUv).a < 0.4) discard;
       vec3 d = vAt - cameraPosition;
-      gl_FragColor = vec4(mix(${TONE} * 0.3, veil(d), min(haze(length(d)), 0.86)), 1.0);
+      gl_FragColor = vec4(mix(uTone * 0.3, veil(d), min(haze(length(d)), 0.86)), 1.0);
     }`, { side: THREE.DoubleSide })))
 
   const [walls, looks, panes]: number[][] = [[], [], []]
@@ -295,7 +294,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.5); }
     void main(){
       vec3 d = vAt - cameraPosition;
-      vec3 col = ${TONE} * vLook.x * 0.72;
+      vec3 col = uTone * vLook.x * 0.72;
       float dim = haze(length(d));
       col = mix(col, veil(d), dim);
       if (vLook.y > 0.5) {
@@ -306,7 +305,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
         vec2 cover = clamp((vec2(0.25, 0.23) - f) / max(wide, 0.02) + 0.5, 0.0, 1.0);
         float pane = mix(cover.x * cover.y, 0.22, smoothstep(0.5, 1.0, max(wide.x, wide.y)));
         float dice = hash(vec3(floor(q), floor(vPane.z)));
-        float lit = step(dice, vLook.y > 1.5 ? 0.42 : 0.22);
+        float lit = step(dice, (vLook.y > 1.5 ? 0.42 : 0.22) * uHour.y);
         vec3 warm = mix(vec3(1.0, 0.62, 0.3), vec3(0.8, 0.85, 1.0), step(0.8, fract(dice * 97.0)));
         col += warm * lit * pane * (0.35 + 0.9 * fract(dice * 31.0)) * ${(LOOK.windows * 0.62).toFixed(3)} * (1.0 - dim * 0.8);
       }
@@ -338,7 +337,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
       if (r > 1.0) discard;
       float core = exp(-r * r / (vCore * vCore));
       float ring = 0.045 * pow(1.0 - r, 2.5) + 0.03 * pow(1.0 - r, 6.0);
-      gl_FragColor = vec4(vTone * (core * 1.5 + ring) * exp(-haze(length(vAt - cameraPosition)) * 0.65), 1.0);
+      gl_FragColor = vec4(vTone * uHour.x * (core * 1.5 + ring) * exp(-haze(length(vAt - cameraPosition)) * 0.65), 1.0);
     }`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
   lights.frustumCulled = false
   scene.add(lights)
@@ -383,6 +382,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
   const hazed = (material: THREE.MeshStandardMaterial, extra: (shader: THREE.WebGLProgramParametersWithUniforms) => void = () => {}, key = 'plain') => {
     material.defines!.CLEAN = ''
     material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, air)
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
         .replace('#include <project_vertex>', `#include <project_vertex>
           vec4 placed = vec4(transformed, 1.0);

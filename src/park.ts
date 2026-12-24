@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import RAPIER from '@dimforge/rapier3d-compat'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { LOOK } from './looks'
+import land from './land.json'
 import map from './map.json'
 import { lamps } from './lamps'
 import { photo } from './facade'
@@ -14,12 +15,12 @@ type Kind = 'wood' | 'log' | 'paint' | 'concrete' | 'deck' | 'snow' | 'glow' | '
 type V = [number, number, number]
 
 const UP = new THREE.Vector3(0, 1, 0)
-const LEVEL = WATER + 1.9
+export const LEVEL = WATER + 1.9
 const WIDE = 3.2
 const [DARK, BROWN, HONEY, RED, STEEL, BLACK, WHITE, ROOF, WARM, BLUE, YELLOW, GREEN] = [0x6a4836, 0x8d5a3c, 0xb98250, 0xb3261e, 0x6d7378, 0x23262a, 0xe4e2dc, 0x4b2326, 0xffb466, 0x2459a8, 0xe0b01c, 0x2f5d3a]
 const HARBOUR = 993268496
 
-const shoreline = (() => {
+export const shoreline = (() => {
   const guide = new THREE.CatmullRomCurve3([[-277, -38], [-262, -56], [-246, -75], [-234, -95], [-224, -115], [-216, -134], [-210, -154], [-208, -176], [-207, -197], [-200, -215], [-186, -230], [-166, -240], [-144, -249], [-116, -259], [-92, -268], [-66, -276], [-42, -284], [-20, -293], [-6, -304], [1, -318]].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal')
   const count = Math.round(guide.getLength() / 2)
   const spots = guide.getSpacedPoints(count).map((p, i) => {
@@ -39,7 +40,7 @@ const shoreline = (() => {
     return { x: p.x, z: p.z, dx: d.x, dz: d.z }
   })
 })()
-const across = (i: number, out: number): [number, number] => {
+export const across = (i: number, out: number): [number, number] => {
   const s = shoreline[THREE.MathUtils.clamp(i, 0, shoreline.length - 1)]
   return [s.x + s.dz * out, s.z - s.dx * out]
 }
@@ -63,10 +64,59 @@ const TRAILS = [
   [[-166, -180], [-158, -200], [-146, -217], [-130, -224], [-119.5, -228], [-104, -233], [-84, -239], [-64, -236], [-48, -237], [-37, -227]],
   [[312, -732], [306, -748], [305, -768], [302, -788], [303, -806], [296, -819], [287, -822]],
   [[302.5, -588], [296, -589], [288.5, -590]],
+  [[311.9, -731.5], [303, -743], [292.6, -753.1]],
+  [[321.5, -489.8], [300, -491.4], [280.4, -492.5]],
 ] as number[][][]
+const ACROSS = [
+  [[470.5, -804.6], [500, -789], [530.95, -779.53]],
+  [[510.66, -744.54], [516.54, -751.64], [530.95, -779.53]],
+  [[528.49, -716.23], [536.41, -720.87], [553, -731], [569.15, -741.49]],
+  [[607.6, -731], [594, -729.6], [578.81, -730.37]],
+  [[586.76, -636.53], [609.2, -653.7]],
+  [[634.5, -671.2], [609.2, -653.7]],
+  [[662.52, -524.6], [683.1, -541.7]],
+  [[707.8, -558], [683.1, -541.7]],
+  [[767.72, -369.16], [781, -372], [794.3, -375]],
+  [[848, -334], [816.14, -322.28]],
+]
+const GATES: [number, number, number, number][] = [[306, -739.2, -0.61, -0.79], [374.6, -595.4, -1, 0.04], [316, -490.2, -1, -0.07]]
+for (const pts of ACROSS) for (const [i, b] of pts.slice(1).entries()) for (const road of map.roads.filter((r) => r.name === 'Инженерная улица')) for (const [k, d] of road.pts.slice(1).entries()) {
+  const [a, c] = [pts[i], road.pts[k]]
+  const [ux, uz, vx, vz] = [b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]]
+  const turned = ux * vz - uz * vx
+  const [t, q] = [((c[0] - a[0]) * vz - (c[1] - a[1]) * vx) / turned, ((c[0] - a[0]) * uz - (c[1] - a[1]) * ux) / turned]
+  if (t < 0 || t >= 1 || q < 0 || q >= 1) continue
+  const [x, z, long] = [a[0] + ux * t, a[1] + uz * t, Math.hypot(ux, uz)]
+  land.points.push(['crossing', x, z, ''])
+  GATES.push([x + (ux / long) * 6.6, z + (uz / long) * 6.6, ux / long, uz / long])
+}
+TRAILS.push(...ACROSS)
+const GUIDES: [number, number, number, number, string][] = [
+  [470.5, -823.5, 451, -816, 'pond'], [449, -819, 359, -757, 'pond'], [356, -760.5, 312, -731.5, 'pond'],
+  [531.8, -713, 500.8, -700, 'pond'], [491, -708, 458, -687.5, 'pond'], [375.5, -644, 378, -600, 'pond'], [374.5, -599, 302.5, -593, 'pond'],
+  [583.5, -631.8, 565.5, -616.8, 'pond'], [543, -619, 462.7, -566, 'pond'], [452, -527, 401, -555, 'pond'], [404, -546, 381.5, -516, 'pond'], [369.5, -496, 321.5, -491, 'pond'],
+  [508.2, -752, 531, -779.5, 'alley2'], [474.5, -807.5, 531, -779.5, 'alley2'], [765.5, -372.5, 794.3, -375, 'alley2'], [590, -636.4, 609.2, -653.7, 'alley2'], [609, -728, 578.8, -729, 'alley2'], [636, -674.5, 609.2, -653.7, 'alley2'], [666, -522.5, 683, -541.7, 'alley2'],
+]
 for (const pts of TRAILS) map.roads.push({ name: '', kind: 'footway', width: 2.2, oneway: false, pts })
 map.buildings.splice(0, map.buildings.length, ...map.buildings.filter((b) => b.id !== HARBOUR))
 
+export type Swing = { at: THREE.Vector3; yaw: number; bench: boolean; floor: number }
+export type Run = { starts: THREE.Vector3[]; way: THREE.Vector3; level: (x: number, z: number) => number; hold: (at: THREE.Vector3) => void; drag: (at: THREE.Vector3) => number }
+export type Role = 'photo' | 'watch' | 'fish' | 'warm' | 'pat' | 'throw' | 'chin' | 'trade'
+export type Guest = { look: number; at: THREE.Vector3; yaw: number; role: Role; size: number }
+export type Seat = { at: THREE.Vector3; yaw: number }
+export const play = {
+  rink: { x: 0, z: 0, w: 26, l: 46 },
+  swings: [] as Swing[],
+  runs: [] as Run[],
+  guests: [] as Guest[],
+  holes: [] as Seat[],
+  logs: [] as Seat[],
+  fire: new THREE.Vector3(),
+  tubes: new THREE.Vector3(),
+  skates: new THREE.Vector3(),
+  counter: [] as THREE.Vector3[],
+}
 const TREE = [290, -808]
 const CAPE = [-54, -396]
 const GYM = [316, -688]
@@ -87,6 +137,7 @@ export const PARK_CLEAR: [number, number, number][] = [
   ...SNOWMEN.map(([x, z]): [number, number, number] => [x, z, 2.6]), ...ROTUNDAS.map(([x, z]): [number, number, number] => [x, z, 5]), ...LOGS.map(([x, z]): [number, number, number] => [x, z, 2.7]),
   ...[...SKI.slice(1).map((b, i) => [SKI[i], b]), ...LOOP.slice(1).map((b, i) => [LOOP[i], b])].flatMap(([a, b], _, __, n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.5)) => Array.from({ length: n }, (_, k): [number, number, number] => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, 1.5])),
   [FORT[0], FORT[1], 5.5], [519.4, -762.6, 1.8], [TUBING[0] - 1, TUBING[1], 7.5], [TUBING[0] + 6, TUBING[1], 4],
+  ...GUIDES.map(([x, z]): [number, number, number] => [x, z, 2.4]),
   [200, -777, 6], [200, -762, 6], [201, -747, 6], [206, -735, 6], [217, -727, 6], [231, -727, 6], [213, -793, 6], [229, -799, 6],
 ]
 
@@ -145,6 +196,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     const point = (px: number, py: number, pz: number) => new THREE.Vector3(px, py, pz).applyMatrix4(frame)
     return {
       point,
+      yaw,
       box: (kind: Kind, w: number, h: number, d: number, px: number, py: number, pz: number, tint = WHITE, rx = 0, ry = 0, rz = 0, open = false) => add(kind, timber(w, h, d, kind, open), tint, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(px, py, pz).premultiply(frame)),
       tube: (kind: Kind, from: V, to: V, r: number, tint: number, sides = 6, r1 = r) => {
         const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)]
@@ -460,6 +512,12 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   sign('tubing', 620, 200, '#1d4f7c', (g) => {
     words(g, 'ГОРКА', 310, 66, 96, '#ffffff', 'Russo One')
     words(g, 'съезжаем по одному, ждём, пока внизу свободно', 310, 152, 34, '#ffe2a8', 'Oswald', 'center', 590)
+  })
+  for (const [name, text, back] of [['pond', 'ПАРК У ПРУДА', '#2c5f56'], ['alley2', 'ПАРК, АЛЛЕЯ', '#7a4a30']]) for (const way of ['left', 'right']) sign(name + way, 620, 130, back, (g) => {
+    g.strokeStyle = '#ffffff'
+    g.lineWidth = 5
+    g.strokeRect(8, 8, 604, 114)
+    words(g, way === 'left' ? `←  ${text}` : `${text}  →`, 310, 69, 66, '#ffffff', 'Oswald', 'center', 570)
   })
   sign('ski', 620, 200, '#8f2a22', (g) => {
     words(g, 'ЛЫЖНЯ', 310, 66, 92, '#ffffff', 'Russo One')
@@ -878,12 +936,16 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     garland(p.point(x1, y + 2.6, z0), p.point(x0, y + 2.6, z1), 0.3, 0.4)
     p.light((x0 + x1) / 2, y + 2.5, (z0 + z1) / 2, 62, 11)
   }
-  const swing = (p: Place, x: number, z: number, top: number, sway: number) => {
-    for (const s of [-0.62, 0.62]) for (const f of [-0.22, 0.22]) p.tube('fine', [x + s, top, z], [x + s, top - 1.95, z + f + sway], 0.012, BLACK, 4)
-    for (const k of [-0.18, -0.06, 0.06, 0.18]) p.box('wood', 1.44, 0.04, 0.1, x, top - 1.97, z + k + sway, HONEY)
-    for (const k of [0, 1, 2]) p.box('wood', 1.44, 0.09, 0.03, x, top - 1.78 + k * 0.13, z + 0.26 + k * 0.03 + sway, HONEY, 0.16)
+  const swing = (p: Place, x: number, z: number, top: number, floor: number, bench = true) => play.swings.push({ at: p.point(x, top, z), yaw: p.yaw, bench, floor: p.point(x, floor, z).y })
+  const guest = (look: number, at: THREE.Vector3, yaw: number, role: Role, size = 1) => play.guests.push({ look, at, yaw, role, size })
+  const porch = (p: Place, x: number, z: number, wide: number) => {
+    for (let k = 1; k < 6; k++) {
+      const q = p.point(x, 0, z + k * 0.32 - 0.16)
+      if (-k * 0.17 < Y(q.x, q.z) - q.y + 0.02) return
+      p.box('concrete', wide, 0.5, 0.34, x, -k * 0.17 - 0.25, z + k * 0.32 - 0.16, 0xa8a49c)
+      p.solid(wide, 0.5, 0.34, x, -k * 0.17 - 0.25, z + k * 0.32 - 0.16)
+    }
   }
-  const crowd: [number, V, number, boolean, number?][] = []
   views.forEach((v, k) => {
     const s = shoreline[v]
     const p = place(s.x, 0, s.z, Math.atan2(-s.dz, s.dx))
@@ -909,8 +971,8 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     }
     if (k > 1) {
       pergola(p, -3.2, 3.2, -WIDE - 3.6, -WIDE - 0.9, LEVEL)
-      swing(p, -1.5, -WIDE - 2.2, LEVEL + 2.55, 0)
-      swing(p, 1.5, -WIDE - 2.2, LEVEL + 2.55, 0.08)
+      swing(p, -1.5, -WIDE - 2.2, LEVEL + 2.55, LEVEL)
+      swing(p, 1.5, -WIDE - 2.2, LEVEL + 2.55, LEVEL)
     }
     if (k === 0) {
       const stroke = (x: number, x0: number, y0: number, x1: number, y1: number) => {
@@ -933,9 +995,9 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
       p.box('concrete', 6.7, 0.32, 0.7, 0.05, LEVEL + 0.16, -WIDE - 3.5, 0xb8b4ac)
       p.solid(6.7, 1.9, 0.6, 0.05, LEVEL + 0.95, -WIDE - 3.5)
       p.light(0, LEVEL + 1.4, -WIDE - 2.4, 34, 7, [1, 0.32, 0.2])
-      crowd.push([4, p.point(-2.4, LEVEL, -WIDE - 1.6).toArray(), 0.5, false])
+      guest(4, p.point(0.4, LEVEL, -WIDE - 0.6), p.yaw + Math.PI, 'photo')
     }
-    if (k === 1) crowd.push([3, p.point(-1.6, LEVEL, -WIDE - deep + 1.4).toArray(), Math.PI + Math.atan2(-s.dz, s.dx), false])
+    if (k === 1) guest(3, p.point(-1.6, LEVEL, -WIDE - deep + 1.4), Math.PI + p.yaw, 'watch')
   })
 
   const board3 = (x: number, z: number, yaw: number, y = Y(x, z)) => {
@@ -1002,7 +1064,11 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   cafe.box('log', 4.8, 1.7, 1.1, 0, 1.75, -0.74, 0x458f7c)
   cafe.box('log', 0.5, 1.7, 1.6, -2.15, 1.75, 0.5, 0x458f7c)
   cafe.box('log', 0.5, 1.7, 1.6, 2.15, 1.75, 0.5, 0x458f7c)
-  glazing(cafe, 3.8, 1.5, 0, 1.72, 1.2, 0, 1)
+  for (const x of [-1.27, 1.27]) glazing(cafe, 1.27, 1.5, x, 1.72, 1.2, 0, 1)
+  glazing(cafe, 1.6, 1.5, 0, 1.72, -0.17, 0, 2)
+  cafe.box('glow', 0.9, 0.05, 0.12, 0, 2.5, 0.3, WARM)
+  guest(14, cafe.point(0, 0, 0.45), cafe.yaw, 'trade')
+  play.counter.push(...[-0.85, 0.85, 2].map((x) => cafe.point(x, 0, 2)).map((q) => q.setY(Y(q.x, q.z))))
   cafe.box('wood', 4.2, 0.07, 0.5, 0, 0.98, 1.42, HONEY)
   for (const x of [-1.9, -0.63, 0.63, 1.9]) cafe.box('paint', 0.07, 1.55, 0.08, x, 1.74, 1.24, WHITE)
   cafe.box('wood', 5.5, 0.16, 3.9, 0, 2.72, 0.3, DARK, 0.07)
@@ -1045,7 +1111,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   }), u)
   ribbon(COURSE, 4.2, [0, 0.499])
 
-  const RINK = { x: across(views[1], 0)[0] - 27, z: across(views[1], 0)[1] - 4, w: 26, l: 46 }
+  const RINK = play.rink = { x: across(views[1], 0)[0] - 27, z: across(views[1], 0)[1] - 4, w: 26, l: 46 }
   const field = new THREE.Shape()
   const curl = 6
   field.moveTo(-RINK.w / 2 + curl, -RINK.l / 2).lineTo(RINK.w / 2 - curl, -RINK.l / 2).absarc(RINK.w / 2 - curl, -RINK.l / 2 + curl, curl, -Math.PI / 2, 0, false).lineTo(RINK.w / 2, RINK.l / 2 - curl).absarc(RINK.w / 2 - curl, RINK.l / 2 - curl, curl, 0, Math.PI / 2, false).lineTo(-RINK.w / 2 + curl, RINK.l / 2).absarc(-RINK.w / 2 + curl, RINK.l / 2 - curl, curl, Math.PI / 2, Math.PI, false).lineTo(-RINK.w / 2, -RINK.l / 2 + curl).absarc(-RINK.w / 2 + curl, -RINK.l / 2 + curl, curl, Math.PI, Math.PI * 1.5, false)
@@ -1097,6 +1163,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     }
     p.tube('paint', [-0.9, 1.2, 0], [0.9, 1.2, 0], 0.04, RED, 8)
     p.tube('paint', [-0.9, 0.03, -0.9], [0.9, 0.03, -0.9], 0.025, WHITE)
+    p.solid(1.8, 1.2, 0.9, 0, 0.6, -0.5)
     const mesh = new THREE.PlaneGeometry(1.8, 1.5)
     const uv = mesh.getAttribute('uv')
     for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 2.6, uv.getY(i) * 2.2)
@@ -1106,6 +1173,23 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   ribbon([across(views[1], 11), [RINK.x + 13, RINK.z + 4]], 2.4, [0.5, 1], 0.035)
   ribbon([across(exits[1], 6.8), [-222, -222], [-236, -244], [-250, -262]], 1.6, [0.5, 1], 0.035)
   ribbon([across(exits[2], 6.8), [-72, -298], [-88, -320], [-104, -352]], 1.6, [0.5, 1], 0.035)
+
+  const stall = place(RINK.x + 16.6, WATER, RINK.z + 6.5, -0.9)
+  for (const x of [-0.7, 0.7]) for (const z of [-0.25, 0.25]) stall.box('wood', 0.07, 0.8, 0.07, x, 0.4, z, DARK)
+  stall.box('wood', 1.7, 0.06, 0.7, 0, 0.83, 0, HONEY)
+  for (let i = 0; i < 5; i++) {
+    const [x, tint] = [-0.62 + i * 0.31, [BLACK, WHITE, 0x2a3f6a, WHITE, BLACK][i]]
+    stall.box('small', 0.1, 0.2, 0.12, x, 1.0, -0.06, tint)
+    stall.box('small', 0.1, 0.09, 0.24, x, 0.945, 0.02, tint)
+    stall.box('small', 0.012, 0.05, 0.28, x, 0.885, 0.02, 0xc8d0d6)
+  }
+  for (const x of [-0.95, 0.95]) stall.box('wood', 0.08, 2.3, 0.08, x, 1.15, -1.1, DARK)
+  stall.box('wood', 2, 0.72, 0.05, 0, 1.95, -1.1, DARK)
+  picture(stall, 'rent', 0.96, 0.64, 0, 1.95, -1.07)
+  stall.solid(1.7, 0.9, 0.7, 0, 0.45, 0)
+  stall.solid(2, 2.3, 0.1, 0, 1.15, -1.1)
+  play.skates.copy(stall.point(0, 0, 0.9))
+  guest(7, stall.point(0, 0, -0.62), stall.yaw, 'trade')
 
   const hole = (x: number, z: number) => {
     const p = place(x, WATER, z)
@@ -1152,7 +1236,8 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     }
     for (const [px, pz] of [[0, 0], [1.4, 0.5], [-1.7, 0.3], [2.6, -1.5], [-3.2, -1], [0.4, -2.6]]) hole(...at(px, pz))
     rod(...at(0, 0), yaw)
-    rod(...at(1.4, 0.5), yaw)
+    crate(...at(1.4, 1.25), yaw, 0x4a7a3c)
+    play.holes.push({ at: p.point(1.4, 0, 0.5), yaw: yaw + Math.PI })
     rod(...at(-1.7, 0.3), yaw + 0.4)
     crate(...at(0, 0.75), yaw, 0x3f6f9c)
     crate(...at(-1.7, 1.1), yaw + 0.3, 0x8d2f24)
@@ -1166,8 +1251,8 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     lamp.tube('paint', [0, 0, 0], [0, 0.2, 0], 0.06, BLACK, 8)
     lamp.tube('glow', [0, 0.05, 0], [0, 0.17, 0], 0.064, 0xffd9a0, 8)
     lamp.light(0, 1.3, 0, 30, 7, [1, 0.74, 0.46])
-    crowd.push([9, p.point(0, WATER, 0.75).setY(WATER).toArray(), yaw + Math.PI, true])
-    if (big) crowd.push([5, p.point(-1.7, 0, 1.1).setY(WATER).toArray(), yaw + Math.PI + 0.3, true])
+    guest(9, p.point(0, 0, 0.75), yaw + Math.PI, 'fish')
+    if (big) guest(5, p.point(-1.7, 0, 1.1), yaw + Math.PI + 0.3, 'fish')
   }
   camp(-279, -134, 0.9, true)
   camp(-108, -358, 0.3, false)
@@ -1198,14 +1283,16 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     p.solid(2, 0.8, 1.7, 0, 0.4, 0)
   }
   pit(cx, cz, true)
+  play.fire.set(cx, Y(cx, cz) + 0.2, cz)
   pit(cx + 24, cz - 8, false)
   for (const a of [0.4, 2.2, 4]) {
     const [x, z] = [cx + Math.cos(a) * 2.3, cz + Math.sin(a) * 2.3]
     const p = place(x, Y(x, z) + 0.2, z, -a + Math.PI / 2)
     p.tube('wood', [-0.95, 0, 0], [0.95, 0, 0], 0.2, 0x5c4636, 10)
     p.solid(1.9, 0.4, 0.4, 0, 0, 0)
+    play.logs.push({ at: p.point(0, 0.2, 0), yaw: Math.atan2(cx - x, cz - z) })
   }
-  crowd.push([6, [cx + 1.9, Y(cx + 1.9, cz - 2.2), cz - 2.2], Math.atan2(-1.9, 2.2), false])
+  guest(6, new THREE.Vector3(cx + 0.5, Y(cx + 0.5, cz + 1.6), cz + 1.6), Math.atan2(-0.5, -1.6), 'warm')
   picnic(cx + 7, cz - 5, 0.4)
   picnic(cx + 16, cz + 3, -0.3)
   picnic(cx + 28, cz - 5, 0.9)
@@ -1238,6 +1325,27 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   for (let i = 0; i < 8; i++) hill.box('wood', 1.5, 0.06, 0.28, 0, rise - i * 0.21, -2.1 - i * 0.26, HONEY)
   hill.solid(1.5, 0.1, 2.9, 0, rise / 2, -3, -0.68)
   hill.put('ice', new THREE.PlaneGeometry(2.4, 14).rotateX(-Math.PI / 2).translate(0, WATER + 0.02 - Y(slideTop[0], slideTop[1]), chute + 6.5))
+  const base = Y(slideTop[0], slideTop[1])
+  const inside = (x: number, z: number) => {
+    const [dx, dz] = [x - slideTop[0], z - slideTop[1]]
+    return [Math.cos(hill.yaw) * dx - Math.sin(hill.yaw) * dz, Math.sin(hill.yaw) * dx + Math.cos(hill.yaw) * dz]
+  }
+  play.runs.push({
+    starts: [hill.point(0, rise, 0)],
+    way: hill.point(0, 0, 1).sub(hill.point(0, 0, 0)),
+    level: (x, z) => {
+      const along = inside(x, z)[1]
+      return along < chute ? base + rise + 0.1 - (drop * Math.max(0, along)) / chute : Math.max(height(x, z), WATER) + 0.03
+    },
+    hold: (at) => {
+      const [side, along] = inside(at.x, at.z)
+      if (along < chute) at.copy(hill.point(THREE.MathUtils.clamp(side, -0.35, 0.35), at.y - base, along))
+    },
+    drag: (at) => {
+      const [side, along] = inside(at.x, at.z)
+      return along < chute + 13 && Math.abs(side) < 1.2 ? 0.025 : 0.12
+    },
+  })
   garland(hill.point(-0.95, rise + 1.05, 0), hill.point(-0.95, rise - drop + 1.4, chute), 0.2, 0.45, [RED, YELLOW, 0x4aa3ff, 0x5ad070])
   const [lx, lz] = [hill.point(3.2, 0, 1).x, hill.point(3.2, 0, 1).z]
   lantern(lx, lz, Y(lx, lz), 95)
@@ -1314,6 +1422,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   bar(3.4, 5.2, 0.6, 1.25, YELLOW)
   gym.box('wood', 1.5, 0.06, 0.36, -2.6, 0.5, 2.4, HONEY, 0, 0, 0.28)
   for (const x of [-3.2, -2]) gym.box('paint', 0.07, 0.6, 0.3, x, 0.2, 2.4, BLACK)
+  guest(12, gym.point(-2.3, 0, -0.06), gym.yaw, 'chin')
   lantern(GYM[0] - 0.5, GYM[1] + 4.4, Y(GYM[0] - 0.5, GYM[1] + 4.4), 100)
 
   const roofed = (p: Place, w: number, d: number, y: number, pitch: number, over: number, tint: number) => {
@@ -1358,6 +1467,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     const h = size / 2
     p.box('concrete', size + 0.5, 2.2, size + 0.5, 0, -1.1, 0, 0x9c978e)
     p.solid(size + 0.5, 2.2, size + 0.5, 0, -1.1, 0)
+    porch(p, 0, size / 2 + 0.25, 1.4)
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box('wood', 0.2, 2.6, 0.2, sx * (h - 0.1), 1.3, sz * (h - 0.1), tint)
     for (const [yawSide, door] of [[0, true], [Math.PI / 2, false], [Math.PI, false], [-Math.PI / 2, false]] as [number, boolean][]) {
       const [c, s] = [Math.cos(yawSide), Math.sin(yawSide)]
@@ -1442,6 +1552,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   hut.box('paint', 1.05, 2.12, 0.08, -0.6, 1.08, HW + 0.03, WHITE)
   glazing(hut, 0.8, 1.3, -0.6, 1.4, HW + 0.08)
   platform(hut, -3, 3.4, HW, HW + 1.9, 0, -1.6)
+  porch(hut, 0, HW + 1.9, 2.2)
   for (const x of [-2.8, 3.2]) hut.box('wood', 0.15, 2.6, 0.15, x, 1.3, HW + 1.7, BROWN)
   hut.box('paint', 6.9, 0.08, 2.4, 0.2, 2.72, HW + 1.05, ROOF, 0.16)
   hut.box('wood', 6.4, 0.75, 0.08, 0.2, 3.05, HW + 2.18, DARK)
@@ -1497,6 +1608,10 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     const long = Math.hypot(bx - ax, bz - az)
     const p = place((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(-(bz - az), bx - ax))
     platform(p, -long / 2, long / 2, -1.1, 1.1, WATER + 0.8, WATER - 0.3)
+    for (let k = 1; k < 5; k++) {
+      p.box('concrete', 0.34, 0.5, 1.8, -long / 2 - k * 0.32 + 0.16, WATER + 0.55 - k * 0.17, 0, 0xa8a49c)
+      p.solid(0.34, 0.5, 1.8, -long / 2 - k * 0.32 + 0.16, WATER + 0.55 - k * 0.17, 0)
+    }
     for (let k = 0; k < long / 4; k++) p.tube('paint', [-long / 2 + 2 + k * 4 - 1.4, WATER + 0.28, 0], [-long / 2 + 2 + k * 4 + 1.4, WATER + 0.28, 0], 0.36, 0x39424a, 10)
     for (let k = 0; k <= long / 5; k++) {
       p.tube('paint', [-long / 2 + 0.3 + k * 5, WATER + 0.8, 1], [-long / 2 + 0.3 + k * 5, WATER + 1.8, 1], 0.03, STEEL)
@@ -1663,9 +1778,8 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     const p = yard(s, 4)
     for (const x of [-1.2, 1.2]) for (const z of [-0.8, 0.8]) p.tube('paint', [x, 0, z], [x, 2.1, z * 0.12], 0.05, BLUE, 7)
     p.tube('paint', [-1.3, 2.12, 0], [1.3, 2.12, 0], 0.055, YELLOW, 7)
-    for (const x of [-0.27, 0.27]) p.tube('paint', [x, 2.1, 0], [x, 0.55, 0.05], 0.012, STEEL, 4)
-    p.box('wood', 0.64, 0.05, 0.3, 0, 0.53, 0.05, RED)
-    p.solid(2.6, 2.1, 0.3, 0, 1.05, 0)
+    for (const x of [-1.2, 1.2]) p.solid(0.12, 2.1, 1.5, x, 1.05, 0)
+    swing(p, 0, 0, 2.1, 0, false)
   }
   const logs = yard(11.4, 3.4)
   for (const x of [-1.4, 1.4]) {
@@ -1675,7 +1789,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   }
   logs.tube('wood', [-1.7, 2.3, 0], [1.7, 2.3, 0], 0.11, 0x54382a, 8)
   for (const s of [-1, 1]) logs.box('wood', 3.5, 0.06, 0.95, 0, 2.52, s * 0.4, ROOF, s * 0.45)
-  swing(logs, 0, 0, 2.3, 0)
+  swing(logs, 0, 0, 2.45, 0)
   const seesaw = yard(33.6, 3.6)
   seesaw.box('paint', 0.3, 0.5, 0.3, 0, 0.25, 0, GREEN)
   seesaw.box('wood', 2.8, 0.07, 0.24, 0, 0.58, 0, YELLOW, 0, 0, 0.2)
@@ -1873,6 +1987,8 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     p.tube('concrete', [0, -1.4, 0], [0, 0, 0], 2.55, 0x9c978e, 16)
     p.tube('small', [0, 0, 0], [0, 0.02, 0], 2.4, 0x7a5638, 16)
     p.solid(4.2, 1.4, 4.2, 0, -0.7, 0)
+    p.solid(1.6, 1.4, 0.5, 0, -0.7, 2.3)
+    porch(p, 0, 2.5, 1.6)
     for (let i = 0; i < 8; i++) {
       const [a, b] = [(i - 0.5) * (Math.PI / 4), (i + 0.5) * (Math.PI / 4)].map((v): V => [Math.sin(v) * 2.2, 0, Math.cos(v) * 2.2])
       const [mx, mz, turn] = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, i * (Math.PI / 4)]
@@ -1903,6 +2019,21 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
     p.solid(1.8, 2, 0.14, 0, 1, 0)
   }
 
+  for (const [x, z, tx, tz, name] of GUIDES) {
+    const p = place(x, Y(x, z), z, Math.atan2(z - tz, tx - x))
+    p.tube('paint', [0, -0.2, 0], [0, 3.1, 0], 0.045, STEEL, 8)
+    p.box('paint', 2.76, 0.62, 0.04, 1.2, 2.8, 0, STEEL)
+    picture(p, `${name}right`, 2.68, 0.562, 1.2, 2.8, 0.024)
+    picture(p, `${name}left`, 2.68, 0.562, 1.2, 2.8, -0.024, Math.PI)
+    p.solid(0.12, 3, 0.12, 0, 1.5, 0)
+  }
+  for (const [n, [x, z, dx, dz]] of GATES.entries()) for (const off of [-4, -2.4, -0.8, 0.8, 2.4, 4, ...(n < 3 ? [-10.4, -8.8, -7.2, -5.6, 5.6, 7.2, 8.8, 10.4] : [])]) {
+    const [px, pz] = [x - dz * off, z + dx * off]
+    const p = place(px, Y(px, pz), pz)
+    p.tube('paint', [0, -0.2, 0], [0, 0.72, 0], 0.13, 0x9a968e, 10, 0.1)
+    p.tube('paint', [0, 0.5, 0], [0, 0.6, 0], 0.112, RED, 10, 0.108)
+    p.solid(0.26, 0.8, 0.26, 0, 0.4, 0)
+  }
   SNOWMEN.forEach(([x, z, yaw], n) => snowman(x, z, yaw, n))
   ROTUNDAS.forEach((spot) => rotunda(...spot))
   LOGS.forEach((spot) => windfall(...spot))
@@ -1985,15 +2116,24 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   const [topX, topZ] = [TUBING[0] + 4.2, TUBING[1] + 3.6]
   for (const k of [0, 1, 2]) tyre(topX, above(topX, topZ) + k * 0.33, topZ, [RED, BLUE, 0x2f8a4a][k], [YELLOW, 0xd8dee6, 0xe07a24][k])
   tyre(topX + 1.1, above(topX + 1.1, topZ), topZ + 0.5, 0x8a3a9a, YELLOW)
-  tyre(270, chutes(270, TUBING[1]) + 0.02, TUBING[1], RED, 0xe0dcd2, 0)
-  tyre(258, chutes(258, TUBING[1] + 2.6) + 0.02, TUBING[1] + 2.6, BLUE, YELLOW)
+  play.tubes.set(topX - 0.9, Y(topX - 0.9, topZ), topZ)
+  play.runs.push({
+    starts: [-2.8, 0, 2.8].map((c) => new THREE.Vector3(TUBING[0] - 1.2, chutes(TUBING[0] - 1.2, TUBING[1] + c), TUBING[1] + c)),
+    way: new THREE.Vector3(-1, 0, 0),
+    level: (x, z) => (x < TUBING[0] - 0.5 && x > TUBING[0] - lowest + 1.5 && Math.abs(z - TUBING[1]) < 4.9 ? chutes(x, z) : Y(x, z)) + 0.03,
+    hold: (at) => { if (at.x > TUBING[0] - lowest) at.z = THREE.MathUtils.clamp(at.z, TUBING[1] - 4, TUBING[1] + 4) },
+    drag: (at) => (at.x > TUBING[0] - lowest ? 0.03 : 0.11),
+  })
   sledge(TUBING[0] + 1.4, TUBING[1] - 4.9, -1.2, BLUE)
   trample(TUBING[0] + 3.6, TUBING[1] + 0.4, 5)
   plate2('tubing', TUBING[0] + 4.6, TUBING[1] - 3.9, Math.PI / 2 + 0.3)
-  crowd.push([8, [270, chutes(270, TUBING[1]) - 0.06, TUBING[1]], -Math.PI / 2, true, 0.74])
-  crowd.push([24, [528.7, Y(528.7, -763) + 0.03, -763.1], 0.7, false, 0.72])
-  crowd.push([3, [527.4, Y(527.4, -764.8) + 0.03, -764.8], 1, false])
-  crowd.push([4, [-261, Y(-261, -47.6) + 0.03, -47.6], 2.1, false, 0.75])
+  const stood = (x: number, z: number) => new THREE.Vector3(x, Y(x, z) + 0.03, z)
+  guest(24, stood(529.2, -762.6), 0.7, 'pat', 0.72)
+  guest(3, stood(527.4, -764.8), 1, 'watch')
+  guest(4, stood(-260.2, -48), 2.1, 'pat', 0.75)
+  const [inner, outer] = [bastion.point(0, 0, 0.6), bastion.point(1.2, 0, 11)]
+  guest(16, stood(inner.x, inner.z), bastion.yaw + 0.1, 'throw', 0.8)
+  guest(21, stood(outer.x, outer.z), bastion.yaw + 0.1 + Math.PI, 'throw', 0.76)
 
   const closest = (x: number, z: number, from = 0) => trunks.reduce((best, t) => {
     const gap = Math.hypot(t.x - x, t.z - z)
@@ -2029,7 +2169,7 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
       const t = closest(q.x, q.z, 2.4)
       const near2 = Math.hypot(t.x - q.x, t.z - q.z) < 7
       if (turn % 4 === 0 && near2) feeder(t, q.x, q.z, [RED, BLUE, 0x2f7a4a, YELLOW][(turn / 4) % 4])
-      else if (turn % 4 === 1 && !wooded(x, z, 2.6)) windfall(x, z, Math.atan2(-d.z, d.x) + 0.5)
+      else if (turn % 4 === 1 && !wooded(x, z, 2.6) && Math.hypot(x - TUBING[0] - 6, z - TUBING[1]) > 12) windfall(x, z, Math.atan2(-d.z, d.x) + 0.5)
       else if (turn % 4 === 2) lay([[q.x + d.z * side * 1.6, q.z - d.x * side * 1.6], [x + d.x * 5, z + d.z * 5], [x + d.z * side * 9 + d.x * 3, z - d.x * side * 9 + d.z * 3], [x + d.z * side * 13 + d.x * 11, z - d.x * side * 13 + d.z * 11]], 0.6, 1, 2.6)
       else if (turn % 4 === 3 && near2) shine(t, GOLD)
       else continue
@@ -2110,24 +2250,6 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   for (const { kind, list } of buckets.values()) {
     const [material, reach, shadow] = materials[kind]
     scatter(scene, mergeGeometries(list)!, material, [new THREE.Matrix4()], shadow, reach)
-  }
-
-  for (const [look, at, yaw, sits, size = 1] of crowd.slice(0, 10)) {
-    const lod = new THREE.LOD()
-    lod.position.set(...at)
-    const person = new Person(look, scene, size)
-    person.group.rotation.y = yaw
-    person.animate(0.4, 0)
-    if (sits) {
-      person.group.position.y = -0.46 * size
-      for (const side of ['L', 'R']) {
-        person.group.getObjectByName(`Bip01_${side}_Thigh`)!.rotateZ(1.45)
-        person.group.getObjectByName(`Bip01_${side}_Calf`)!.rotateZ(-1.5)
-      }
-    }
-    lod.addLevel(person.group, 0)
-    lod.addLevel(new THREE.Object3D(), 60)
-    scene.add(lod)
   }
 
   let [last1, gone] = [0, 0]

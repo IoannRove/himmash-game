@@ -11,6 +11,10 @@ import { createGround } from './ground'
 import { Snow } from './snow'
 import { HALF, height, MID, POND, within } from './terrain'
 import { createChurch } from './church'
+import { createStefan } from './stefan'
+import { createMosque, MOSQUE_IDS } from './mosque'
+import { createHeritage, OFFICE, SCHOOL } from './heritage'
+import { createEkran, EKRAN_ID } from './ekran'
 import { createDam } from './dam'
 import { createFactory } from './factory'
 import { switchSignals } from './props'
@@ -20,6 +24,7 @@ import { createCourtyards } from './courtyards'
 import { createCourts } from './courts'
 import { createPark } from './park'
 import { createShore } from './shore'
+import { createFun } from './fun'
 import { createInzhenernaya } from './inzhenernaya'
 import { createInteriors } from './interiors'
 import { createQuests } from './quests'
@@ -38,13 +43,18 @@ import '@fontsource/russo-one/cyrillic.css'
 import '@fontsource/russo-one/latin.css'
 import '@fontsource/oswald/cyrillic-600.css'
 import '@fontsource/oswald/latin-600.css'
-import { LOOK } from './looks'
+import { LIVE, LOOK, night } from './looks'
+import { createDaytime } from './daytime'
+import { createSettings } from './settings'
 import { createFacades } from './facade'
 import { lampMaps, lightDistrict } from './lamps'
 import { addShopfronts } from './shops'
 import { createYard, yardPoint } from './yard'
 import { stage } from './boot'
-import { hangWires, Trolleys } from './trolley'
+import { hangWires, track, Trolleys } from './trolley'
+import { Ride } from './ride'
+import { Sledge } from './sledge'
+import { ZIU } from './ziu'
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!
 
@@ -98,17 +108,21 @@ const upload = async (next: string) => {
 }
 
 await stage('Насыпаю снег')
-const updateSky = createSky(renderer, scene)
+const { light: sun, update: updateSky, paint } = createSky(renderer, scene)
 const snow = new Snow(renderer, scene)
 const ground = createGround(scene, snow)
 await Promise.all(['Russo One', 'Oswald'].map((font) => document.fonts.load(`600 40px "${font}"`, 'ПродуктыOzon')))
 await stage('Строю дома')
-createBuildings(scene, world, new Set([DK_ID, 90315300, 159009226, 976185087, 56670395, ...map.buildings.filter((b) => b.street === 'улица Орденоносцев' && b.levels === 25).map((b) => b.id)]))
+createBuildings(scene, world, new Set([DK_ID, ...MOSQUE_IDS, OFFICE, SCHOOL, EKRAN_ID, 56670467, 405901471, 90315300, 159009226, 976185087, 56670395, ...map.buildings.filter((b) => b.street === 'улица Орденоносцев' && b.levels === 25).map((b) => b.id)]))
 await upload('Ставлю башни и ДК')
 await createTowers(scene, world, renderer)
 await createDk(scene, world)
 await upload('Строю церковь')
 await createChurch(scene, world)
+createStefan(scene, world)
+createMosque(scene, world)
+createHeritage(scene, world)
+createEkran(scene, world)
 const updateDam = await createDam(scene, world)
 await upload('Строю завод')
 await createFactory(scene, world)
@@ -142,6 +156,7 @@ scene.traverse((o) => {
 fuse(scene)
 pool(scene)
 const updateStill = street && stillShadows(renderer, scene, camera, street)
+const updateShade = LIVE ? stillShadows(renderer, scene, camera, sun) : null
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOOK.ao ? 2 : 4 }))
 if (LOOK.ao) composer.renderTarget2.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType)
@@ -229,7 +244,7 @@ output.needsSwap = LOOK.ao > 0
 composer.addPass(output)
 if (LOOK.ao) Object.assign(composer.renderTarget1, { samples: 0, depthBuffer: false })
 
-let quality = 1
+let quality = +(localStorage.getItem('himmash-quality') ?? 1)
 let scale = 1
 const resize = () => {
   const w = innerWidth
@@ -286,6 +301,7 @@ for (const { kind, pts } of map.areas) {
   for (const { a, b, len } of sides) for (let s = 1.8; s < len - 1.5; s += 2.9) {
     const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
     const [x, z] = [a[0] + d[0] * s - d[1] * spin * 2.6, a[1] + d[1] * s + d[0] * spin * 2.6]
+    if (track.some((p) => Math.hypot(p[0] - x, p[1] - z) < 3.6)) continue
     const n = Math.round(Math.abs(x * 3 + z * 7))
     if (n % 4 === 0 || cars.length > full || !within(x, z, 12) || !main.some((p) => Math.hypot(p[0] - x, p[1] - z) < 130) || [-2, 0, 2].some((k) => ground.at(x - d[1] * k, z + d[0] * k) & 4) || crowded(x, z, Math.atan2(-d[1], d[0]))) continue
     const car = new Car(kinds[n % kinds.length], colors[(n >> 1) % 7], scene, n % 5 > 0)
@@ -302,6 +318,7 @@ map.roads.filter((r) => r.kind === 'service').forEach((r, n) => {
     const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
     for (let s = 6; s < len - 6; s += 6.5) {
       const [x, z] = [a[0] + d[0] * s - d[1] * (r.width / 2 + 0.7), a[1] + d[1] * s + d[0] * (r.width / 2 + 0.7)]
+      if (track.some((p) => Math.hypot(p[0] - x, p[1] - z) < 3.6)) continue
       if ((n + i + Math.round(s)) % 3 === 0 || [-2.4, 0, 2.4].some((k) => ground.at(x + d[0] * k - d[1], z + d[1] * k + d[0]) || cars.some((c) => Math.hypot(c.group.position.x - x, c.group.position.z - z) < 6)) || crowded(x, z, Math.atan2(d[0], d[1]))) continue
       const car = new Car(kinds[(n + i + Math.round(s)) % kinds.length], colors[(n * 3 + Math.round(s)) % 7], scene, true)
       car.activate(world, x, z, Math.atan2(d[0], d[1]))
@@ -324,7 +341,7 @@ await stage('Зову соседей')
 const traffic = new Traffic(scene, world, 30)
 const trolleys = new Trolleys(scene, world)
 hangWires(scene)
-const crowd = new Crowd(scene, 56, gathering)
+const crowd = new Crowd(scene, world, ground.at, 56, gathering)
 
 const hero = new Person(0, scene)
 const spawn = dkPoint(29, 21.5)
@@ -341,7 +358,26 @@ const dome = new THREE.PointLight(0xffd9a8, 0, 1.35, 1.2)
 scene.add(dome)
 
 const keys = new Set<string>()
-const friends = new Friends(scene, interiors.inside, interiors.rooms, world, cars, [...cars, ...traffic.cars.map((t) => t.car)].map((c) => c.color), keys)
+const leave = (at: THREE.Vector3, turn: number, floor = height(at.x, at.z)) => {
+  body.setTranslation({ x: at.x, y: floor + 0.95, z: at.z }, true)
+  body.setNextKinematicTranslation({ x: at.x, y: floor + 0.95, z: at.z })
+  capsule.setEnabled(true)
+  velocity.set(0, 0, 0)
+  fall = 0
+  facing = turn
+  hero.group.scale.setScalar(1)
+  hero.group.rotation.set(0, facing, 0)
+  scene.add(hero.group)
+}
+const ride = new Ride(hero, trolleys, (sum) => quests.pay(sum), leave)
+const sledge = new Sledge(scene, world, hero, leave)
+const second = new Sledge(scene, world, hero, leave)
+second.group.visible = false
+const fun = createFun({
+  scene, world, hero, leave, pay: (sum) => quests.pay(sum), free: () => !driving && !room && !ride.bus && !sledge.on,
+  foot: () => new THREE.Vector3().copy(body.translation()).add(new THREE.Vector3(0, -0.88, 0)),
+})
+const friends = new Friends(scene, interiors.inside, interiors.rooms, world, cars, [...cars, ...traffic.cars.map((t) => t.car)].map((c) => c.color), keys, trolleys, ride)
 let taken: number[] | null = null
 let driving: Car | null = null
 let sound: Sound | null = null
@@ -358,7 +394,7 @@ const nearest = () => {
   const p = body.translation()
   return [...cars, ...traffic.cars.map((t) => t.car)]
     .map((car) => ({ car, gap: Math.hypot(car.group.position.x - p.x, car.group.position.z - p.z) }))
-    .filter((c) => c.gap < 3.6 && c.car.group.parent).sort((a, b) => a.gap - b.gap)[0]?.car
+    .filter((c) => c.gap < 3.6 && c.car.group.parent && !c.car.locked).sort((a, b) => a.gap - b.gap)[0]?.car
 }
 let room: Room | null = null
 let busy = false
@@ -388,21 +424,42 @@ const pass = (target: Room | null) => {
     }, 180)
   }, 320)
 }
+const mount = () => {
+  sledge.sit()
+  capsule.setEnabled(false)
+  velocity.set(0, 0, 0)
+  look = 0
+}
 const reachable = () => {
   const p = body.translation()
   const foot = new THREE.Vector3(p.x, p.y - 0.88, p.z)
   if (driving || busy) return undefined
-  const act = actions.filter((a) => (!a.ready || a.ready()) && a.at.distanceTo(foot) < a.reach).sort((a, b) => a.at.distanceTo(foot) - b.at.distanceTo(foot))[0]
+  if (fun.on) return fun.offer()
+  const act = actions.filter((a) => !!a.aboard === !!ride.bus && (!a.ready || a.ready()) && a.at.distanceTo(foot) < a.reach).sort((a, b) => a.at.distanceTo(foot) - b.at.distanceTo(foot))[0]
+  if (sledge.on) return { label: 'слезть со снегоката', run: () => sledge.rise() }
   if (act) return act
+  if (!room && !ride.bus && sledge.group.position.distanceTo(foot) < 1.6) return { label: `сесть на снегокат, F: ${sledge.towed ? 'бросить верёвку' : 'взять за верёвку'}`, run: () => mount() }
+  const trip = room ? undefined : ride.offer(foot)
+  if (trip || ride.bus) return trip
   if (room) return room.entry.distanceTo(foot) < 1.7 ? { label: 'выйти на улицу', run: () => pass(null) } : undefined
   const door = interiors.rooms.find((r) => Math.hypot(r.door[0] - p.x, r.door[1] - p.z) < 2.3)
   return door && { label: `войти: ${door.name}`, run: () => pass(door) }
 }
 const toggleCar = () => {
   if (room || busy) return
+  if (fun.on) return fun.rise()
+  if (ride.bus) return ride.exit()
+  if (sledge.on) return sledge.rise()
+  if (!driving && (sledge.towed || sledge.group.position.distanceTo(place()) < 1.6)) return void (sledge.towed = !sledge.towed)
   if (driving) {
-    const side = new THREE.Vector3(1.75, 0, 0).applyQuaternion(driving.group.quaternion).add(driving.group.position)
-    body.setTranslation({ x: side.x, y: side.y + 1.1, z: side.z }, true)
+    const from = driving.group.position.clone()
+    from.y = Math.max(from.y, height(from.x, from.z)) + 0.9
+    const front = new THREE.Vector3(0, 0, 1).applyQuaternion(driving.group.quaternion).setY(0).normalize()
+    const left = new THREE.Vector3(front.z, 0, -front.x)
+    const ways = [left.clone().multiplyScalar(1.75), left.clone().multiplyScalar(-1.75), front.clone().multiplyScalar(-3.4), front.clone().multiplyScalar(3.4)]
+    const open = ways.find((way) => !world.castRay(new RAPIER.Ray(from, way), 1 + 0.4 / way.length(), true, RAPIER.QueryFilterFlags.ONLY_FIXED)) ?? ways[0]
+    const side = from.add(open)
+    body.setTranslation({ x: side.x, y: Math.max(side.y + 0.2, height(side.x, side.z) + 0.95), z: side.z }, true)
     capsule.setEnabled(true)
     facing = Math.atan2(side.x - driving.group.position.x, side.z - driving.group.position.z)
     driving = null
@@ -441,6 +498,9 @@ addEventListener('keydown', (e) => {
     if (!to) say('Пока некуда: позови друзей по ссылке.', 3)
     else if (quests.busy()) say('Сначала закончи дело или отложи его клавишей X.')
     else if (room) say('Сначала выйди на улицу.')
+    else if (ride.bus) say('Сначала выйди из троллейбуса.')
+    else if (sledge.on) say('Сначала слезь со снегоката.')
+    else if (fun.on) say('Сначала встань: клавиша F.')
     else {
       if (driving) driving.activate(world, to.x, to.z, to.yaw)
       else body.setTranslation({ x: to.x, y: height(to.x, to.z) + 1.1, z: to.z }, true)
@@ -449,13 +509,16 @@ addEventListener('keydown', (e) => {
     }
   }
   if (e.code === 'KeyE') reachable()?.run()
-  if (e.code === 'KeyN' && sound) sound.muted = !sound.muted
+  if (e.code === 'KeyN') settings.sound()
   if (e.code === 'KeyM' || (e.code === 'Escape' && atlas.canvas.classList.contains('on'))) atlas.canvas.classList.toggle('on')
   const stop = STOPS[Number(e.code.replace('Digit', '')) - 1]
   if (stop && atlas.canvas.classList.contains('on')) {
     atlas.canvas.classList.remove('on')
     if (quests.busy()) say('Такси подождёт: сначала закончи дело или отложи его клавишей X.')
     else if (room) say('Сначала выйди на улицу.')
+    else if (ride.bus) say('Сначала выйди из троллейбуса.')
+    else if (sledge.on) say('Сначала слезь со снегоката.')
+    else if (fun.on) say('Сначала встань: клавиша F.')
     else {
       const [name, x, z, face] = stop
       if (driving) driving.activate(world, x, z, face)
@@ -470,10 +533,7 @@ addEventListener('keydown', (e) => {
     const f = new THREE.Vector3(0, 0, 1).applyQuaternion(driving.group.quaternion)
     driving.activate(world, p.x, p.z, Math.atan2(f.x, f.z), Math.max(p.y, height(p.x, p.z)))
   }
-  if (e.code === 'KeyG') {
-    quality = 1 - quality
-    resize()
-  }
+  if (e.code === 'KeyG') settings.quality()
 })
 addEventListener('keyup', (e) => keys.delete(e.code))
 addEventListener('blur', () => keys.clear())
@@ -495,7 +555,8 @@ $('form').addEventListener('submit', (e) => {
   nameInput.blur()
   playing = true
   mine.body!.wakeUp()
-  sound = new Sound()
+  sound = new Sound(world)
+  sound.muted = settings.muted
   $('#start').classList.add('off')
   $('#hud').classList.add('on')
   Promise.resolve(renderer.domElement.requestPointerLock()).catch(() => {})
@@ -506,7 +567,7 @@ const mini = $<HTMLCanvasElement>('#map').getContext('2d')!
 const atlas = $<HTMLCanvasElement>('#atlas').getContext('2d')!
 const STOPS: [string, number, number, number][] = [
   ['ДК «Химмаш»', spawn.x, spawn.z, -2.6], ['Церковь на горке', -262, 768, -1.2], ['Плотинка', -92, 603, 2.6], ['Поворот на Орденоносцев', -98, 392, 3.3],
-  ['Башни на Орденоносцев', -267, 128, 2.9], ['Набережная', -270, -30, 2.4], ['Лодочная станция', 281, -752, 3.3], ['Инженерная улица', 868, -118, 0.2], ['Проходная «Уралхиммаша»', 1082, -258, 2.4],
+  ['Башни на Орденоносцев', -269.5, 128.7, 3.43], ['Набережная', -270, -30, 2.4], ['Лодочная станция', 281, -752, 3.3], ['Инженерная улица', 870.6, -118, 0.25], ['Проходная «Уралхиммаша»', 1082, -258, 2.4],
 ]
 const plan = document.createElement('canvas')
 plan.width = plan.height = 2 * HALF
@@ -529,8 +590,6 @@ pg.setTransform(1, 0, 0, 1, 0, 0)
 
 const STEP = 1 / 60
 const obstacles: THREE.Vector3[] = []
-const threat = { p: new THREE.Vector3(), v: 0 }
-const threats = [threat]
 const fleet: Car[] = []
 const nose = new THREE.Vector3()
 const beacon = new THREE.Vector3()
@@ -541,13 +600,16 @@ let tried = { fps: 0, scale: 1 }
 let bank = 0
 let stride = 0
 let left = false
-const passer = { far: 1e3, speed: 0 }
-const electric = { far: 1e3, speed: 0 }
 let last = performance.now()
 let frames = 0
 let tick = 0
 const shown = { dial: '', tip: '' }
 let since = last
+
+const place = () => {
+  const { x, y, z } = body.translation()
+  return driving ? driving.group.position : sledge.on ? sledge.group.position : new THREE.Vector3(x, y - 0.88, z)
+}
 
 function step(dt: number) {
   const pressed = (...codes: string[]) => codes.some((c) => keys.has(c))
@@ -558,40 +620,49 @@ function step(dt: number) {
     else if (car.pilot) car.drive(dt, car.pilot.gas, car.pilot.turn, false, ground.banks)
     else if (car.body && !car.body.isSleeping()) car.drive(dt, 0, 0, true, ground.banks)
   }
-  const at = driving ? driving.group.position : hero.group.position
+  const at = place()
   if (!room) {
     obstacles.length = 0
     obstacles.push(at)
     for (const car of cars) obstacles.push(car.group.position)
     for (const { person } of crowd.people) obstacles.push(person.group.position)
-    for (const r of friends.remote.values()) obstacles.push(r.car ? r.car.group.position : r.person.group.position)
-    threat.p = at
-    threat.v = driving ? Math.abs(driving.speed) : 0
+    for (const r of friends.remote.values()) if (!r.state.bus) obstacles.push(r.car ? r.car.group.position : r.person.group.position)
     traffic.update(dt, obstacles, performance.now() / 1000, trolleys.spots)
-    trolleys.update(dt, obstacles, traffic.cars, performance.now() / 1000)
-    crowd.update(dt, threats, at)
+    const course = ride.bus?.group.rotation.y ?? 0
+    trolleys.update(dt, obstacles.filter((o) => o === at || !cars.some((car) => car.group.position === o)), [...traffic.cars, ...cars.filter((car) => car !== driving).map((car) => ({ car }))], performance.now() / 1000, ride.bus)
+    if (ride.bus) yaw += Math.atan2(Math.sin(ride.bus.group.rotation.y - course), Math.cos(ride.bus.group.rotation.y - course))
+    crowd.update(dt, [...cars.map((car) => ({ p: car.group.position, v: new THREE.Vector3(0, 0, car.speed).applyQuaternion(car.group.quaternion) })), ...[sledge, second].filter((s) => s.on).map((s) => ({ p: s.group.position, v: new THREE.Vector3(Math.sin(s.yaw) * s.speed, 0, Math.cos(s.yaw) * s.speed) })), ...traffic.cars.map(({ car, yaw: way, pace: v }) => ({ p: car.group.position, v: new THREE.Vector3(Math.sin(way) * v, 0, Math.cos(way) * v) })), ...trolleys.list.map((t) => ({ p: t.group.position, v: new THREE.Vector3(Math.sin(t.group.rotation.y) * t.pace, 0, Math.cos(t.group.rotation.y) * t.pace) }))], at)
   }
 
-  if (!driving) {
+  if (!driving && !sledge.on && !fun.on) {
     const wish = new THREE.Vector3(-right, 0, forward).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw + 0)
     if (wish.lengthSq() > 0) wish.normalize()
     wish.multiplyScalar(pressed('ShiftLeft', 'ShiftRight') ? 4.8 : 1.6).multiplyScalar(room || ground.at(body.translation().x, body.translation().z) ? 1 : 0.8)
-    velocity.lerp(wish, Math.min(1, dt * 9))
-    if (wish.lengthSq() > 0) {
+    if (ride.bus) wish.clampLength(0, 2.4)
+    if (room || ride.bus || !fun.skate(dt, velocity, wish, pressed('Space'))) velocity.lerp(ride.seat < 0 ? wish : wish.set(0, 0, 0), Math.min(1, dt * 9))
+    if (wish.lengthSq() > 0 && !ride.bus) {
       const want = Math.atan2(wish.x, wish.z)
       facing += Math.atan2(Math.sin(want - facing), Math.cos(want - facing)) * Math.min(1, dt * 10)
     }
-    if (grounded && pressed('Space')) {
+    if (grounded && !ride.bus && pressed('Space')) {
       fall = 4.3
       grounded = false
     }
+    if (ride.bus) capsule.setEnabled(false)
     fall = grounded ? -0.4 : fall - 11 * dt
     walker.computeColliderMovement(capsule, { x: velocity.x * dt, y: fall * dt, z: velocity.z * dt })
     const move = walker.computedMovement()
-    grounded = fall <= 0 && walker.computedGrounded()
+    grounded = !!ride.bus || (fall <= 0 && walker.computedGrounded())
     const p = body.translation()
-    body.setNextKinematicTranslation({ x: p.x + move.x, y: p.y + move.y, z: p.z + move.z })
+    if (!ride.bus) body.setNextKinematicTranslation({ x: p.x + move.x, y: p.y + move.y, z: p.z + move.z })
   }
+  if (!room) {
+    ride.step(dt, velocity)
+    if (ride.bus) sledge.towed = false
+    sledge.step(dt, forward, -right, pressed('Space'), at)
+    if (second.group.visible) second.step(dt, 1, second.pilot?.turn ?? 0, !!second.pilot?.brake, second.group.position)
+  }
+  fun.step(dt, forward, -right)
   friends.step(dt)
   world.timestep = dt
   world.step()
@@ -602,6 +673,7 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
   bank += dt
+  fun.loosen()
   while (bank >= STEP) {
     step(STEP)
     bank -= STEP
@@ -610,14 +682,29 @@ function frame(now: number) {
   fleet.length = 0
   fleet.push(...cars)
   for (const { car } of traffic.cars) fleet.push(car)
+  const pace = Math.hypot(velocity.x, velocity.z)
+  const seen = ride.place(dt, pace)
+  if (seen) body.setTranslation({ x: seen.x, y: seen.y + 0.88, z: seen.z }, true)
+  if (!room) sledge.place(dt, snow, hero.group.position.clone().add(new THREE.Vector3(-Math.sin(facing) * 0.12, 0.86, -Math.cos(facing) * 0.12)))
+  if (!room && second.group.visible) second.place(dt, snow, second.group.position)
+  if (sledge.on) {
+    body.setTranslation({ x: sledge.group.position.x, y: sledge.group.position.y + 0.88, z: sledge.group.position.z }, true)
+    facing = sledge.yaw
+  }
+  if (fun.on) {
+    const at = fun.place()
+    body.setTranslation({ x: at.x, y: at.y + 0.88, z: at.z }, true)
+    capsule.setEnabled(false)
+    velocity.set(0, 0, 0)
+    facing = fun.course ?? facing
+  }
   const p = body.translation()
-  if (!driving) {
+  if (!driving && !ride.bus && !sledge.on && !fun.on) {
     hero.group.position.set(p.x, p.y - 0.88, p.z)
     hero.group.rotation.y = facing
   }
-  const pace = Math.hypot(velocity.x, velocity.z)
   if (driving) hero.sit(driving)
-  else hero.animate(dt, pace, grounded)
+  else if (!ride.bus && !sledge.on && !fun.on) fun.animate(dt, pace, grounded)
 
   const focus = new THREE.Vector3()
   let distance = room ? 2.5 : 3.6
@@ -634,15 +721,31 @@ function frame(now: number) {
     headlight.position.copy(driving.group.position).addScaledVector(f, 2.1).add(new THREE.Vector3(0, 0.75, 0))
     headlight.target.position.copy(headlight.position).addScaledVector(f, 12).add(new THREE.Vector3(0, -1.2, 0))
     body.setTranslation({ x: driving.group.position.x, y: driving.group.position.y + 1, z: driving.group.position.z }, false)
-  } else focus.copy(hero.group.position).add(new THREE.Vector3(-Math.cos(yaw) * 0.42, 1.52, Math.sin(yaw) * 0.42))
-  headlight.intensity = driving ? 38 : 0
-  dome.intensity = driving ? 0.7 : 0
+  } else if (sledge.on) {
+    look = Math.max(0, look - dt)
+    if (look === 0) {
+      yaw += Math.atan2(Math.sin(sledge.yaw - yaw), Math.cos(sledge.yaw - yaw)) * Math.min(1, dt * 3.5)
+      pitch += (0.2 - pitch) * Math.min(1, dt * 2)
+    }
+    focus.copy(sledge.group.position).add(new THREE.Vector3(0, 1.1, 0))
+    distance = 3.1 + Math.abs(sledge.speed) * 0.07
+  } else if (fun.on) {
+    look = Math.max(0, look - dt)
+    if (look === 0 && fun.course !== null) yaw += Math.atan2(Math.sin(fun.course - yaw), Math.cos(fun.course - yaw)) * Math.min(1, dt * 3)
+    focus.copy(fun.place()).add(new THREE.Vector3(0, 1.1, 0))
+  } else if (ride.bus) focus.set(-Math.cos(yaw) * 0.2, ride.seat < 0 ? 1.55 : 1.35, Math.sin(yaw) * 0.2).add(ride.seat < 0 ? seen! : new THREE.Vector3(...ZIU.seats[ride.seat].at).setY(ZIU.floor).applyMatrix4(ride.bus.group.matrixWorld))
+  else focus.copy(hero.group.position).add(new THREE.Vector3(-Math.cos(yaw) * 0.42, 1.52, Math.sin(yaw) * 0.42))
+  headlight.intensity = driving ? 38 * (0.3 + 0.7 * night.value) : 0
+  dome.intensity = (driving ? 0.7 : ride.bus ? 2.2 : 0) * night.value
+  dome.distance = ride.bus ? 5 : 1.35
+  if (seen) dome.position.set(0, ZIU.ceiling - 0.25, ride.z).applyMatrix4(ride.bus!.group.matrixWorld)
   if (driving) dome.position.set(0, CABINS[driving.kind].top - 0.16, CABINS[driving.kind].seat + 0.42).applyQuaternion(driving.group.quaternion).add(driving.group.position)
   const back = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
-  const hit = world.castRay(new RAPIER.Ray(focus, back), distance, true, undefined, undefined, capsule, driving?.body ?? body)
-  camera.position.copy(focus).addScaledVector(back, Math.max(0.5, (hit ? hit.timeOfImpact : distance) - 0.2))
+  if (ride.bus) distance = ride.view(focus, back) + 0.2
+  const hit = ride.bus ? null : world.castRay(new RAPIER.Ray(focus, back), distance, true, undefined, undefined, capsule, driving?.body ?? body)
+  camera.position.copy(focus).addScaledVector(back, Math.max(ride.bus ? 0.05 : 0.5, (hit ? hit.timeOfImpact : distance) - 0.2))
   if (hit) camera.position.y += (1 - hit.timeOfImpact / distance) * (driving ? 2 : 0.55)
-  hero.group.visible = !!driving || camera.position.distanceTo(focus) > 0.95
+  hero.group.visible = !!driving || camera.position.distanceTo(focus) > (ride.bus ? 0.75 : 0.95)
   if (!room) camera.position.y = Math.max(height(camera.position.x, camera.position.z) + 0.25, camera.position.y)
   if (!room) for (const { group } of fleet) {
     const dx = camera.position.x - group.position.x
@@ -652,7 +755,7 @@ function frame(now: number) {
     if (Math.abs(dx * f.x + dz * f.z) < 2.7 && Math.abs(dx * f.z - dz * f.x) < 1.25) camera.position.y = Math.max(camera.position.y, group.position.y + 2)
   }
   camera.lookAt(focus)
-  camera.fov += (62 + (driving ? Math.min(16, Math.abs(driving.speed) * 0.5) : 0) - camera.fov) * Math.min(1, dt * 4)
+  camera.fov += (62 + (driving ? Math.min(16, Math.abs(driving.speed) * 0.5) : sledge.on ? Math.min(18, Math.abs(sledge.speed) * 1.7) : Math.min(14, fun.speed * 1.5)) - camera.fov) * Math.min(1, dt * 4)
   if (!playing) {
     const eye = dkPoint(12 + Math.sin(now * 0.00007) * 6, 41, 1.7)
     camera.position.copy(eye)
@@ -661,13 +764,15 @@ function frame(now: number) {
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
 
+  daytime.update(dt, !!room)
   if (room) interiors.update(dt, hero.group.position, camera.position)
   else {
     for (const { person } of crowd.people) person.group.visible = person.group.position.distanceTo(camera.position) < 110
     for (const r of friends.remote.values()) if (r.car) fleet.push(r.car)
     wind.value = now / 1000
     const near = (p: THREE.Vector3) => p.distanceTo(focus)
-    if (!driving) {
+    fun.frame(dt, camera.position)
+    if (!driving && !ride.bus && !sledge.on && !fun.on) {
       const fell = hero.prints(snow)
       if (fell) sound?.foot(pace, !!ground.at(p.x, p.z), fell > 0)
     }
@@ -681,14 +786,15 @@ function frame(now: number) {
     updatePark(now / 1000)
     updateLamps(playing ? focus : camera.position, dt)
     updateStill?.()
-    herd(scene, fleet, camera.position, street ? beacon.copy(street.position) : undefined)
+    herd(scene, fleet, camera.position, street ? beacon.copy(night.value ? street.position : focus) : undefined)
     updateYard?.(now / 1000)
     updateSky(playing ? focus : dkPoint(30, 10), now / 1000)
+    updateShade?.()
   }
   if (playing) quests.update(dt)
-  const speed = driving ? driving.speed : pace
-  friends.update(dt, !playing ? null : { x: driving ? driving.group.position.x : p.x, y: driving ? driving.group.position.y : p.y - 0.88, z: driving ? driving.group.position.z : p.z, yaw: driving ? Math.atan2(2 * (driving.group.quaternion.w * driving.group.quaternion.y + driving.group.quaternion.x * driving.group.quaternion.z), 1 - 2 * (driving.group.quaternion.x ** 2 + driving.group.quaternion.y ** 2)) : facing, speed, car: driving?.kind ?? null, color: driving?.color ?? 0, room: room ? interiors.rooms.indexOf(room) : -1, from: taken, air: !driving && !grounded }, driving, driving ? driving.group.position : room ? { x: room.door[0], y: 0, z: room.door[1] } : p)
-  if (room) {
+  const speed = driving ? driving.speed : sledge.on ? sledge.speed : pace
+  friends.update(dt, !playing ? null : { x: driving ? driving.group.position.x : p.x, y: driving ? driving.group.position.y : p.y - 0.88, z: driving ? driving.group.position.z : p.z, yaw: driving ? Math.atan2(2 * (driving.group.quaternion.w * driving.group.quaternion.y + driving.group.quaternion.x * driving.group.quaternion.z), 1 - 2 * (driving.group.quaternion.x ** 2 + driving.group.quaternion.y ** 2)) : facing, speed, car: driving?.kind ?? null, color: driving?.color ?? 0, room: room ? interiors.rooms.indexOf(room) : -1, from: taken, air: !driving && !grounded, bus: ride.bus && [trolleys.list.indexOf(ride.bus), ride.bus.s, ride.aboard, ride.x, ride.z, ride.turn, ride.seat], sled: sledge.on }, driving, driving ? driving.group.position : room ? { x: room.door[0], y: 0, z: room.door[1] } : p)
+  if (room || (ride.bus && ride.seat < 0)) {
     stride += pace * dt
     if (stride > (pace > 3 ? 1.1 : 0.72)) {
       stride = 0
@@ -696,19 +802,9 @@ function frame(now: number) {
       sound?.foot(pace, true, left)
     }
   }
-  passer.far = 1e3
-  for (const { car } of traffic.cars) {
-    const far = car.group.position.distanceTo(camera.position)
-    if (far < passer.far) Object.assign(passer, { far, speed: car.speed })
-  }
-  electric.far = 1e3
-  for (const { group, pace } of trolleys.list) {
-    const far = group.position.distanceTo(camera.position)
-    if (far < electric.far) Object.assign(electric, { far, speed: pace })
-  }
   const [ahead, astern] = [['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']].map((codes) => codes.some((c) => keys.has(c)))
   const gas = driving && (driving.speed > 1 ? ahead : ahead || astern) ? 1 : 0
-  sound?.update(dt, !!driving, speed, gas, driving?.slip ?? 0, driving?.whirl ?? 0, passer, electric)
+  sound?.update(dt, camera, driving, gas, traffic.cars, trolleys.list, ride.bus, sledge)
 
   composer.render()
 
@@ -743,7 +839,7 @@ function frame(now: number) {
     const dial = driving ? `${Math.round(Math.abs(speed) * 3.6)}<small>км/ч</small>` : ''
     if (dial !== shown.dial) $('#speed').innerHTML = shown.dial = dial
     const offer = reachable()
-    const tip = offer ? `E: ${offer.label}` : !driving && !room && nearest() ? 'F: сесть в машину' : ''
+    const tip = offer ? `E: ${offer.label}` : !driving && !room && !ride.bus && !sledge.on && (sledge.towed || nearest()) ? `F: ${sledge.towed ? 'бросить верёвку' : 'сесть в машину'}` : ''
     if (tip !== shown.tip) $('#tip').textContent = shown.tip = tip
   }
   if (atlas.canvas.classList.contains('on')) {
@@ -834,8 +930,15 @@ function frame(now: number) {
   mini.fill()
 }
 
-const quests = createQuests({ scene, snow, hero: () => (driving ? driving.group.position : hero.group.position), car: () => driving, indoors: () => !!room, world, cars, traffic: () => traffic.cars.map((t) => t.car.group.position) })
+const quests = createQuests({ scene, snow, hero: place, ride, sledge, second, car: () => driving, indoors: () => !!room, world, cars, traffic: () => traffic.cars.map((t) => t.car.group.position) })
 await upload('Почти готово')
+const daytime = createDaytime(scene, renderer, paint, bloom, output, occlusion.uniforms.uAo)
+const settings = createSettings(daytime, keys, () => sound, () => {
+  quality = 1 - quality
+  localStorage.setItem('himmash-quality', String(quality))
+  resize()
+  return quality
+}, quality)
 scene.traverse((o) => {
   const { geometry } = o as THREE.Mesh
   if (!(o instanceof THREE.Mesh) || o.name === 'track' || geometry.hasAttribute('skinIndex')) return
@@ -847,4 +950,4 @@ scene.traverse((o) => {
 requestAnimationFrame(frame)
 interiors.warm()
 
-if (import.meta.env.DEV) Object.assign(window, { game: { RAPIER, ground, hero, composer, keys, cars, mine, body, traffic, trolleys, crowd, friends, renderer, camera, scene, toggleCar, quests, step, rooms: interiors.rooms, pass, say, get driving() { return driving }, get sound() { return sound }, get playing() { return playing }, set playing(v: boolean) { playing = v; $('#start').classList.toggle('off', v); $('#hud').classList.toggle('on', v) }, view: (y: number, p: number) => { yaw = y; pitch = p; look = 3 } } })
+if (import.meta.env.DEV) Object.assign(window, { game: { RAPIER, world, ground, hero, composer, keys, cars, mine, body, traffic, trolleys, ride, sledge, second, fun, daytime, crowd, friends, renderer, camera, scene, toggleCar, quests, step, rooms: interiors.rooms, pass, say, get driving() { return driving }, get sound() { return sound }, get playing() { return playing }, set playing(v: boolean) { playing = v; $('#start').classList.toggle('off', v); $('#hud').classList.toggle('on', v) }, view: (y: number, p: number) => { yaw = y; pitch = p; look = 3 } } })

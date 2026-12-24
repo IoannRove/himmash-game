@@ -32,7 +32,7 @@ button:disabled{opacity:.55;cursor:wait}
 kbd{font:inherit;font-weight:700;color:#ffc089}
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;text-shadow:0 1px 5px #0009}
 #hud.on{opacity:1}
-#map{position:absolute;left:26px;bottom:26px;width:210px;height:210px;border-radius:8px;border:2px solid #0a060a99}
+#map{position:absolute;left:26px;bottom:42px;width:210px;height:210px;border-radius:8px;border:2px solid #0a060a99}
 #speed{position:absolute;right:34px;bottom:26px;font-size:66px;font-weight:900;font-variant-numeric:tabular-nums}
 #speed small{font-size:19px;font-weight:600;margin-left:6px}
 #tip{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);font-size:20px;background:#160b14b8;padding:9px 16px;border-radius:4px}
@@ -44,7 +44,10 @@ kbd{font:inherit;font-weight:700;color:#ffc089}
 #quest small{opacity:.65;font-size:14px}
 #clock{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
 #clock:empty{display:none}
-#money{position:absolute;right:20px;top:38px;font-size:26px;font-weight:800;color:#a8e6a0}
+#money{position:absolute;right:20px;top:38px;font-size:26px;font-weight:800;color:#a8e6a0;font-variant-numeric:tabular-nums}
+#money i{position:absolute;right:0;top:0;font-style:normal;white-space:nowrap;animation:purse 1.8s ease-out forwards}
+#money .down{color:#ff9d7a}
+@keyframes purse{0%{opacity:0;transform:translateX(-110px)}15%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translate(-110px,-16px)}}
 #talk{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);width:min(620px,80vw);background:#160b14e0;padding:18px 24px;border-radius:4px;font-size:19px;line-height:1.7;opacity:0;transition:opacity .25s}
 #talk.on{opacity:1}
 #talk p{color:#ffc98a;margin-bottom:6px}
@@ -57,6 +60,7 @@ kbd{font:inherit;font-weight:700;color:#ffc089}
 #credit{position:absolute;left:26px;bottom:6px;font-size:11px;opacity:.75}
 .invite{width:auto;font-size:17px;padding:11px 16px;background:#160b14cc;color:#ffd0a0;border-color:#ffd0a066}
 #hud.on .invite{pointer-events:auto}
+#setup{background:#160b14cc;color:#ffd0a0;border-color:#ffd0a066;font-size:17px;padding:11px 16px}
 #friends{position:absolute;right:20px;top:76px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:320px;text-align:right;font-size:16px;line-height:1.35}
 #friends .invite{font-size:15px;padding:7px 12px}
 #status,#go{opacity:.75;font-size:14px}
@@ -68,20 +72,38 @@ kbd{font:inherit;font-weight:700;color:#ffc089}
 #chat.on{display:block}
 #lobby{font-size:16px;margin:-6px 0 14px;opacity:.88}
 #invited{display:block;color:#ffc089;overflow-wrap:anywhere;user-select:text}
+#gear{position:absolute;right:96px;top:9px;width:auto;font-size:14px;padding:3px 10px;background:#160b14cc;color:#ffd0a0;border-color:#ffd0a066}
+#hud.on #gear{pointer-events:auto}
+#settings{margin:auto;width:min(460px,92vw);padding:22px 24px;border-radius:4px;border:1px solid #ffd0a066;background:#160b14f2;color:#fff1e2;font-size:18px}
+#settings::backdrop{background:#0a060a80}
+#settings h2{font-family:"Russo One",sans-serif;font-weight:400;font-size:24px;color:#ffc98a}
+#settings p{margin:4px 0 14px;opacity:.8;font-variant-numeric:tabular-nums}
+#settings div{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+#settings button{font-size:16px;padding:9px 13px;background:#160b14cc;color:#ffd0a0;border-color:#ffd0a066}
+#settings button[aria-pressed=true]{background:#ff7a45;border-color:#ff7a45;color:#210d0a}
+#settings button:disabled{cursor:default}
 </style>
 </head>
 <body>
-<div id="hud"><canvas id="map" width="420" height="420"></canvas><div id="speed"></div><div id="tip"></div><div id="say" role="status"></div><div id="quest"><b></b><div id="goal"></div><div id="clock"></div><small>X: отложить дело</small></div><div id="money"></div><div id="friends"><button type="button" class="invite">Позвать друзей · I</button><div id="status"></div><div id="players"></div><div id="go" hidden>P: к другу · Enter: написать</div></div><div id="log" role="log"></div><div id="talk"></div><canvas id="atlas" width="1500" height="1500"></canvas><div id="fps"></div><div id="credit">© участники OpenStreetMap · рельеф: Mapzen Terrain Tiles (SRTM) · деревья: Meta, WRI (CC BY 4.0) · фото башни: ildaaro (CC BY-SA 3.0) · рельеф ДК: Vyacheslav Bukharov (CC BY-SA 4.0) · люди: Microsoft Rocketbox · текстуры: Poly Haven · звуки машин и шагов: OpenGameArt (CC0)</div></div>
+<div id="hud"><canvas id="map" width="420" height="420"></canvas><div id="speed"></div><div id="tip"></div><div id="say" role="status"></div><div id="quest"><b></b><div id="goal"></div><div id="clock"></div><small>X: отложить дело</small></div><div id="money"></div><div id="friends"><button type="button" class="invite">Позвать друзей · I</button><div id="status"></div><div id="players"></div><div id="go" hidden>P: к другу · Enter: написать</div></div><div id="log" role="log"></div><div id="talk"></div><canvas id="atlas" width="1500" height="1500"></canvas><div id="fps"></div><button type="button" id="gear">Настройки · O</button><div id="credit">© участники OpenStreetMap · рельеф: Mapzen Terrain Tiles (SRTM) · деревья: Meta, WRI (CC BY 4.0) · фото башни: ildaaro (CC BY-SA 3.0) · рельеф ДК: Vyacheslav Bukharov (CC BY-SA 4.0) · люди: Microsoft Rocketbox · погода: Open-Meteo (CC BY 4.0) · текстуры: Poly Haven · звуки: Freesound, CC0 (nomerodin1, temawas, am7, kyles, YannSauvin, loganzsound, dunebuggy, Kinoton, Eoghan_HS, SpliceSound) · шаги по снегу и двери домов: OpenGameArt (CC0)</div></div>
 <div id="fade"></div>
 <input id="chat" maxlength="120" placeholder="Написать друзьям, Enter отправит" aria-label="Сообщение друзьям" autocomplete="off">
 <img id="cover" src="/start.webp" alt="" fetchpriority="high">
 <div id="start">
 <h1>Химмаш</h1>
 <div id="load"><div id="stage" role="status">Скачиваю район</div><div id="bar" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100"><i></i></div><div id="bytes">&nbsp;</div></div>
-<form><input id="name" maxlength="18" placeholder="Твоё имя" aria-label="Твоё имя"><button disabled>Загружаю район</button><button type="button" class="invite" disabled>Позвать друзей</button></form>
+<form><input id="name" maxlength="18" placeholder="Твоё имя" aria-label="Твоё имя"><button disabled>Загружаю район</button><button type="button" class="invite" disabled>Позвать друзей</button><button type="button" id="setup" disabled>Настройки</button></form>
 <div id="lobby"><span id="net"></span><span id="invited"></span></div>
-<p id="keys"><kbd>WASD</kbd> движение, <kbd>мышь</kbd> камера, <kbd>Shift</kbd> бег, <kbd>Пробел</kbd> прыжок или ручник, <kbd>F</kbd> сесть и выйти, <kbd>H</kbd> сигнал, <kbd>T</kbd> радио, <kbd>E</kbd> войти или сделать, <kbd>R</kbd> поставить машину на колёса, <kbd>M</kbd> карта района и такси, <kbd>N</kbd> звук, <kbd>G</kbd> качество графики, <kbd>Enter</kbd> написать друзьям, <kbd>I</kbd> позвать друзей, <kbd>P</kbd> перенестись к другу</p>
+<p id="keys"><kbd>WASD</kbd> движение, <kbd>мышь</kbd> камера, <kbd>Shift</kbd> бег, <kbd>Пробел</kbd> прыжок или ручник, <kbd>F</kbd> сесть и выйти, <kbd>H</kbd> сигнал, <kbd>T</kbd> радио, <kbd>E</kbd> войти, заплатить или сделать, <kbd>R</kbd> поставить машину на колёса, <kbd>M</kbd> карта района и такси, <kbd>N</kbd> звук, <kbd>G</kbd> качество графики, <kbd>O</kbd> настройки, время суток и погода, <kbd>Enter</kbd> написать друзьям, <kbd>I</kbd> позвать друзей, <kbd>P</kbd> перенестись к другу</p>
 </div>
+<dialog id="settings" aria-labelledby="settings-title">
+<h2 id="settings-title">Настройки</h2>
+<p>Екатеринбург, <span id="local"></span></p>
+<div id="times" role="group" aria-label="Время суток"><button type="button" value="live">Как в жизни</button><button type="button" value="morning">Утро</button><button type="button" value="noon">День</button><button type="button" value="sunset">Закат</button><button type="button" value="night">Ночь</button><button type="button" value="fast">Быстрые сутки</button></div>
+<div id="skies" role="group" aria-label="Погода"><button type="button" value="live">Как на улице</button><button type="button" value="frost">Мороз</button><button type="button" value="snow">Снегопад</button><button type="button" value="grey">Пасмурно</button><button type="button" value="thaw">Оттепель</button></div>
+<div><button type="button" id="sound"></button><button type="button" id="graphics"></button></div>
+<div><button type="button" id="close">Закрыть · Esc</button></div>
+</dialog>
 <script type="application/json" id="files">"FILES"</script>
 <script type="module" src="/src/boot.ts"></script>
 </body>

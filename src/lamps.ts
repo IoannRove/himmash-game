@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { LOOK } from './looks'
+import { hour, LOOK } from './looks'
 import { HALF, height, MAP_UV, MID } from './terrain'
 
 const SIZE = 2 * HALF
@@ -10,7 +10,7 @@ const key = { x: 0, y: 0, z: 0, w: 0 }
 
 THREE.ShaderChunk.lights_pars_begin += `
 #if defined(STANDARD) && NUM_LIGHT_PROBE_GRIDS == 0
-  uniform sampler2D uLampMap, uLampTone; uniform vec4 uLampKey;
+  uniform sampler2D uLampMap, uLampTone; uniform vec4 uLampKey; uniform vec2 uHour;
 #endif`
 THREE.ShaderChunk.lights_fragment_end += `
 #if defined(STANDARD) && NUM_LIGHT_PROBE_GRIDS == 0
@@ -25,7 +25,7 @@ THREE.ShaderChunk.lights_fragment_end += `
       float facing = max(dot(inverseTransformDirection(geometryNormal, viewMatrix), normalize(lampWay + 1e-4)) * 0.8 + 0.2, 0.0);
       float high = max(-rise, 0.0) / 4.0;
       float own = 1.0 - 0.75 * uLampKey.w * (1.0 - smoothstep(9.0, 30.0, distance(lampAt.xz, uLampKey.xz)));
-      reflectedLight.indirectDiffuse += texture2D(uLampTone, lampUv).rgb * lamp.r * facing * own / (1.0 + high * high) * BRDF_Lambert(material.diffuseColor);
+      reflectedLight.indirectDiffuse += texture2D(uLampTone, lampUv).rgb * lamp.r * facing * own / (1.0 + high * high) * BRDF_Lambert(material.diffuseColor) * uHour.x;
     }
   }
 #endif`
@@ -67,7 +67,7 @@ export function lightDistrict(scene: THREE.Scene) {
   key.w = LOOK.lamps ? 0 : -1
   lampMaps.uLampMap.value = map
   lampMaps.uLampTone.value = hue
-  Object.assign(THREE.ShaderLib.physical.uniforms, { ...lampMaps, uLampKey: { value: key } })
+  Object.assign(THREE.ShaderLib.physical.uniforms, { ...lampMaps, uLampKey: { value: key }, uHour: { value: hour } })
   if (!LOOK.lamps) return { light: null, update: () => {} }
 
   const light = new THREE.SpotLight(0xffb877, 0, 46, 1.2, 0.7, 1.25)
@@ -82,8 +82,8 @@ export function lightDistrict(scene: THREE.Scene) {
   const halos = new THREE.Points(new THREE.BufferGeometry()
     .setAttribute('position', new THREE.Float32BufferAttribute(street.flatMap(({ at }) => [at.x, at.y + 0.2, at.z]), 3))
     .setAttribute('tone', new THREE.Float32BufferAttribute(street.flatMap((l) => l.tone), 3)), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec3 tone; varying vec3 vTone; varying float vCore;
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uHour: { value: hour } },
+    vertexShader: `uniform vec2 uHour; attribute vec3 tone; varying vec3 vTone; varying float vCore;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -91,7 +91,7 @@ export function lightDistrict(scene: THREE.Scene) {
         float size = projectionMatrix[1][1] * 1500.0 / max(-mv.z, 1.0);
         gl_PointSize = clamp(size, 11.0, 420.0);
         vCore = clamp(size / 11.0, 0.35, 1.0);
-        vTone = tone * exp(mv.z / 700.0) * smoothstep(3.0, 14.0, -mv.z);
+        vTone = tone * uHour.x * exp(mv.z / 700.0) * smoothstep(3.0, 14.0, -mv.z);
       }`,
     fragmentShader: `varying vec3 vTone; varying float vCore;
       void main() {
@@ -111,7 +111,9 @@ export function lightDistrict(scene: THREE.Scene) {
     } else key.w = Math.min(1, key.w + dt * 2.2)
     light.position.copy(chosen.at)
     light.target.position.copy(chosen.at).setY(chosen.at.y - 7)
-    light.intensity = 62 * key.w
+    light.intensity = 62 * key.w * hour.x
+    light.shadow.autoUpdate = hour.x > 0
+    if (!light.shadow.map) light.shadow.needsUpdate = true
     key.x = chosen.at.x
     key.z = chosen.at.z
   }
