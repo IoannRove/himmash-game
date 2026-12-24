@@ -701,6 +701,12 @@ function sew(avatar: (typeof avatars)[number], o: Outfit) {
     }
   }
 
+  for (let i = 0; i < index.length; i++) {
+    const [at, next, last] = [index[i], index[i - (i % 3) + ((i + 1) % 3)], index[i - (i % 3) + ((i + 2) % 3)]].map((v) => v * 3)
+    if (Math.hypot(normal[at], normal[at + 1], normal[at + 2]) > 1e-6) continue
+    const from = Math.hypot(normal[next], normal[next + 1], normal[next + 2]) > 1e-6 ? next : last
+    for (let k = 0; k < 3; k++) normal[at + k] = normal[from + k]
+  }
   const garment = new THREE.BufferGeometry()
   garment.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   garment.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))

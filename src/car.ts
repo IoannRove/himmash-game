@@ -445,6 +445,14 @@ class Sheet {
   }
 
   build(plain: boolean) {
+    const { index, n } = this
+    for (let i = 0; i < index.length; i++) {
+      const [at, next, last] = [index[i], index[i - (i % 3) + ((i + 1) % 3)], index[i - (i % 3) + ((i + 2) % 3)]].map((v) => v * 3)
+      if (Math.hypot(n[at], n[at + 1], n[at + 2]) > 1e-6) continue
+      const from = Math.hypot(n[next], n[next + 1], n[next + 2]) > 1e-6 ? next : last
+      for (let k = 0; k < 3; k++) n[at + k] = n[from + k]
+      if (!n[at] && !n[at + 1] && !n[at + 2]) n[at + 1] = 1
+    }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3))

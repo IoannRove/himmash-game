@@ -216,7 +216,7 @@ const occlusion = new Occlusion({
       float dark = sum.r / sum.g;
       vec4 c = texture2D(tDiffuse, vUv);
       c.rgb *= mix(vec3(1.0), pow(vec3(clamp(1.0 - dark * 0.9, 0.0, 1.0)), vec3(1.0, 0.97, 0.9)), uAo);
-      gl_FragColor = c;
+      gl_FragColor = isnan(dot(c, c)) || isinf(dot(c, c)) ? vec4(0.0, 0.0, 0.0, 1.0) : c;
     }`,
 })
 occlusion.uniforms.tShade.value = shade.texture
@@ -806,24 +806,23 @@ function frame(now: number) {
   const gas = driving && (driving.speed > 1 ? ahead : ahead || astern) ? 1 : 0
   sound?.update(dt, camera, driving, gas, traffic.cars, trolleys.list, ride.bus, sledge)
 
-  composer.render()
-
   frames++
   if (now - since > 500) {
     const fps = (frames * 1000) / (now - since)
     $('#fps').textContent = `${Math.round(fps)} к/с`
     slow = playing && !document.hidden && fps > 4 && fps < 50 ? slow + 1 : 0
     fast = playing && fps > 57 ? fast + 1 : 0
-    if (slow === 6) {
+    if (slow === 6 && floor < 1e9) {
       slow = 0
       const useless = tried.scale > scale && fps < tried.fps * 1.06
+      const before = scale
       if (useless) scale = tried.scale
       else if (scale > 0.6) {
         tried = { fps, scale }
         scale = Math.max(0.6, scale * 0.86)
       }
       floor = useless ? 1e9 : floor + 40
-      if (useless || scale !== tried.scale) resize()
+      if (scale !== before) resize()
     }
     if (fast > 40 + floor && scale < 1) {
       fast = 0
@@ -834,6 +833,9 @@ function frame(now: number) {
     frames = 0
     since = now
   }
+
+  composer.render()
+
   tick++
   if (tick % 6 === 0) {
     const dial = driving ? `${Math.round(Math.abs(speed) * 3.6)}<small>км/ч</small>` : ''
