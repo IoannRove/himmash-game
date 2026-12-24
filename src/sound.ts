@@ -28,6 +28,8 @@ export class Sound {
   private load = 0
   private running = false
   private grit = 0
+  private whine = this.ctx.createGain()
+  private coils: OscillatorNode[] = []
   private before = 0
   private noise: AudioBuffer
   private wind = this.ctx.createGain()
@@ -42,6 +44,7 @@ export class Sound {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     addEventListener('boom', (e) => this.boom((e as CustomEvent<number>).detail))
     addEventListener('horn', (e) => this.horn((e as CustomEvent<number>).detail))
+    addEventListener('doors', (e) => this.doors((e as CustomEvent<number>).detail))
     this.radio.gain.value = 0
     const speaker = this.ctx.createBiquadFilter()
     speaker.type = 'lowpass'
@@ -55,6 +58,20 @@ export class Sound {
     this.boost.gain.value = 0.5
     this.boost.connect(this.engine)
     this.hum.connect(this.passing).connect(this.master)
+    const muffle = this.ctx.createBiquadFilter()
+    muffle.type = 'lowpass'
+    muffle.frequency.value = 900
+    this.whine.gain.value = 0
+    muffle.connect(this.whine).connect(this.master)
+    for (const level of [0.5, 0.22, 0.12]) {
+      const coil = this.ctx.createOscillator()
+      const part = this.ctx.createGain()
+      part.gain.value = level
+      coil.type = 'sine'
+      coil.connect(part).connect(muffle)
+      coil.start()
+      this.coils.push(coil)
+    }
     for (const name of ['motor', 'body', 'start', 'door', 'steps']) fetch(`${import.meta.env.BASE_URL}sound/${name}.wav`).then((r) => r.arrayBuffer()).then((data) => this.ctx.decodeAudioData(data)).then((clip) => {
       this.clips[name] = clip
       if (name === 'motor') {
@@ -115,7 +132,7 @@ export class Sound {
     else this.crunch((cleared ? 0.34 : 0.55) + run * 0.5, (cleared ? 1.12 : 0.96) + run * 0.08, cleared ? 5200 : 9000 + run * 4000, left ? -0.12 : 0.12)
   }
 
-  update(dt: number, driving: boolean, speed: number, gas: number, slip: number, spin: number, passer: { far: number; speed: number }) {
+  update(dt: number, driving: boolean, speed: number, gas: number, slip: number, spin: number, passer: { far: number; speed: number }, electric: { far: number; speed: number }) {
     const now = this.ctx.currentTime
     const v = Math.abs(speed)
     if (driving && !this.running) {
@@ -148,7 +165,9 @@ export class Sound {
     this.passing.gain.setTargetAtTime(this.indoors ? 0 : (0.34 * Math.min(1, 0.45 + passer.speed * 0.06)) / (1 + (passer.far / 7) ** 2), now, 0.12)
     this.radio.gain.setTargetAtTime(driving && this.station ? STATIONS[this.station - 1].gain : 0, now, 0.1)
     if (driving && this.station) this.play()
-    const hiss = this.indoors ? 0 : (0.05 * Math.min(1, passer.speed / 12)) / (1 + (passer.far / 9) ** 2)
+    const hiss = this.indoors ? 0 : (0.05 * Math.min(1, passer.speed / 12)) / (1 + (passer.far / 9) ** 2) + (0.12 * Math.min(1, electric.speed / 9)) / (1 + (electric.far / 11) ** 2)
+    this.coils.forEach((coil, i) => coil.frequency.setTargetAtTime(48 + electric.speed * [21, 42.4, 63.9][i] + Math.sin(now * (5 + i)) * 2, now, 0.1))
+    this.whine.gain.setTargetAtTime(this.indoors ? 0 : (0.09 * Math.min(1, 0.12 + electric.speed / 6)) / (1 + (electric.far / 10) ** 2), now, 0.15)
     this.tyres.gain.setTargetAtTime(hiss + (driving ? Math.min(0.17, v * 0.0062) : 0), now, 0.08)
     const slide = driving ? Math.min(1, Math.max(0, slip - 0.8) * 0.16 + spin * 0.06) : 0
     this.scrape.gain.setTargetAtTime(slide * 0.15 * (0.75 + Math.random() * 0.5), now, 0.05)
@@ -161,9 +180,24 @@ export class Sound {
     this.wind.gain.setTargetAtTime(this.indoors ? 0.006 : 0.045, now, 0.2)
   }
 
-  thud(level: number) {
-    this.crunch(level, 0.55, 1900)
-    this.crunch(level * 0.8, 0.8, 5000)
+  private doors(far: number) {
+    if (this.indoors || far > 60) return
+    const now = this.ctx.currentTime
+    const level = 0.3 / (1 + (far / 9) ** 2)
+    const s = this.ctx.createBufferSource()
+    const f = this.ctx.createBiquadFilter()
+    const g = this.ctx.createGain()
+    s.buffer = this.noise
+    f.type = 'bandpass'
+    f.frequency.setValueAtTime(4200, now)
+    f.frequency.exponentialRampToValueAtTime(1700, now + 0.8)
+    f.Q.value = 0.5
+    g.gain.setValueAtTime(0, now)
+    g.gain.linearRampToValueAtTime(level, now + 0.03)
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.9)
+    s.connect(f).connect(g).connect(this.master)
+    s.start(now, Math.random() * 10, 1)
+    setTimeout(() => this.clip('door', level * 1.6, 0.7), 750)
   }
 
   private boom(far: number) {

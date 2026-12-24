@@ -75,12 +75,12 @@
     {
       "mimeType": "image/jpeg",
       "name": "trashbag_diff",
-      "uri": "textures/trashbag_diff_1k.jpg"
+      "uri": "textures/trashbag_diff_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
       "name": "trashbag_rough",
-      "uri": "textures/trashbag_arm_1k.jpg"
+      "uri": "textures/trashbag_arm_1k.webp"
     }
   ],
   "accessors": [

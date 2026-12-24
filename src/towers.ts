@@ -219,7 +219,7 @@ function wallMaterials(renderer: THREE.WebGLRenderer) {
     map: wrap(blankColor, true), normalMap: wrap(normalFrom(blankHeight, 1.4), false), roughness: 0.9, vertexColors: true,
   })
   const [wall, relief] = ['diff', 'disp'].map((part) => {
-    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/brick_wall_003_${part}.jpg`)
+    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/brick_wall_003_${part}.${part === 'diff' ? 'webp' : 'jpg'}`)
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.anisotropy = 8
     return { value: t }
@@ -818,7 +818,7 @@ export async function flattenPhoto(url: string, corners: number[][], width: numb
   return t
 }
 
-export const TOWER_PHOTO: [string, number[][], number, number] = [`${import.meta.env.BASE_URL}tex/tower.jpg`, [[557, 292], [1384, 338], [1895, 2372], [332, 2372]], 768, 2048]
+export const TOWER_PHOTO: [string, number[][], number, number] = [`${import.meta.env.BASE_URL}tex/tower.webp`, [[557, 292], [1384, 338], [1895, 2372], [332, 2372]], 768, 2048]
 
 const SITES = [[[-171.55, 207.38], [-142.08, 216.04]], [[-215.4, 141.83], [-185.93, 150.5]], [[-234.26, 71.85], [-204.79, 80.51]], [[-224.47, 12.84], [-194.98, 21.5]]]
 const level = (a: number[], b: number[]) => {

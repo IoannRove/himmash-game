@@ -74,12 +74,12 @@
     {
       "mimeType": "image/jpeg",
       "name": "utility_box_01_diff",
-      "uri": "textures/utility_box_01_diff_1k.jpg"
+      "uri": "textures/utility_box_01_diff_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
       "name": "utility_box_01_metal-utility_box_01_rough",
-      "uri": "textures/utility_box_01_arm_1k.jpg"
+      "uri": "textures/utility_box_01_arm_1k.webp"
     }
   ],
   "accessors": [

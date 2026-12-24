@@ -337,12 +337,12 @@
     {
       "mimeType": "image/jpeg",
       "name": "metal_trash_can_diff",
-      "uri": "textures/metal_trash_can_diff_1k.jpg"
+      "uri": "textures/metal_trash_can_diff_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
       "name": "metal_trash_can_metal-metal_trash_can_rough",
-      "uri": "textures/metal_trash_can_arm_1k.jpg"
+      "uri": "textures/metal_trash_can_arm_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
@@ -352,12 +352,12 @@
     {
       "mimeType": "image/jpeg",
       "name": "metal_trash_can_rust_diff",
-      "uri": "textures/metal_trash_can_rust_diff_1k.jpg"
+      "uri": "textures/metal_trash_can_rust_diff_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
       "name": "metal_trash_can_rust_metal-metal_trash_can_rust_rough",
-      "uri": "textures/metal_trash_can_rust_arm_1k.jpg"
+      "uri": "textures/metal_trash_can_rust_arm_1k.webp"
     }
   ],
   "accessors": [

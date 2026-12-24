@@ -15,6 +15,7 @@ import { signTexture } from './buildings'
 type Ground = { at: (x: number, z: number) => number }
 
 export const wind = { value: 0 }
+export const posts: THREE.Vector3[] = []
 
 let seed = 7
 const random = () => {
@@ -259,7 +260,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     else plant(random() < (x < -120 && z > 640 ? 0.4 : tall > 9 ? 0.12 : 0.3) ? 'birch' : random() < 0.5 ? 'poplar' : 'aspen', x, z, tall / 10)
   }
 
-  const barkMap = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/bark_brown_02_diff.jpg`)
+  const barkMap = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/bark_brown_02_diff.webp`)
   barkMap.colorSpace = THREE.SRGBColorSpace
   const paper = document.createElement('canvas')
   paper.width = paper.height = 256
@@ -401,6 +402,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
       next -= len
     }
   }
+  posts.push(...lamps.map((m) => new THREE.Vector3().setFromMatrixPosition(m)))
   for (const [u, v] of [[14, 14], [45, 14], [72, 14], [24, 32], [54, 32]]) {
     const p = dkPoint(u, v)
     lamps.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.58), new THREE.Vector3(1, 0.85, 1)))
@@ -630,7 +632,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     }
   }
   scatter(scene, new THREE.PlaneGeometry(2.5, 1.7).translate(0, 0.86, 0), new THREE.MeshStandardMaterial({ color: 0x2c3a35, alphaMap: barsMap, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 }), spans.fence, true, 130)
-  const slabs = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/concrete_wall_008_diff.jpg`)
+  const slabs = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/concrete_wall_008_diff.webp`)
   slabs.colorSpace = THREE.SRGBColorSpace
   const block = new THREE.MeshStandardMaterial({ map: slabs, color: 0xd6d2ca, roughness: 0.95 })
   const plate = mergeGeometries([new THREE.BoxGeometry(2.46, 2.2, 0.14).translate(0, 1.1, 0), new THREE.BoxGeometry(0.22, 2.35, 0.24).translate(-1.25, 1.17, 0)])

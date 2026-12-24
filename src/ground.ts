@@ -318,7 +318,7 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
     return t
   }
   const load = (name: string) => {
-    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/${name}.jpg`)
+    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/${name}.${name.endsWith('_diff') ? 'webp' : 'jpg'}`)
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.anisotropy = 8
     return t

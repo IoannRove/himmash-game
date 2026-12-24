@@ -103,12 +103,12 @@
     {
       "mimeType": "image/jpeg",
       "name": "wooden_bucket_01_diff",
-      "uri": "textures/wooden_bucket_01_diff_1k.jpg"
+      "uri": "textures/wooden_bucket_01_diff_1k.webp"
     },
     {
       "mimeType": "image/jpeg",
       "name": "wooden_bucket_01_metal-wooden_bucket_01_rough",
-      "uri": "textures/wooden_bucket_01_arm_1k.jpg"
+      "uri": "textures/wooden_bucket_01_arm_1k.webp"
     }
   ],
   "accessors": [

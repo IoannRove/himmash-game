@@ -180,11 +180,7 @@ export function createInzhenernaya(scene: THREE.Scene, world: RAPIER.World) {
       world.createCollider(RAPIER.ColliderDesc.cuboid(0.32, 4, 0.32).setTranslation(px, height(px, pz) + 4, pz))
       hang.push(new THREE.Vector3(x - d[1] * 0.3, height(px, pz) + 6.3, z + d[0] * 0.3))
     })
-    hang.slice(1).forEach((b, i) => {
-      const a = hang[i]
-      const across = new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize()
-      for (const side of [-0.3, 0.3]) for (let k = 0; k < 6; k++) for (const t of [k / 6, (k + 1) / 6]) wire.push(a.x + (b.x - a.x) * t + across.x * side, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.35, a.z + (b.z - a.z) * t + across.z * side)
-    })
+    for (const p of hang) wire.push(p.x, p.y, p.z, p.x, p.y - 0.33, p.z)
   }
   const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35 })
   scatter(scene, mast, steel, masts, true, 320)

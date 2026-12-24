@@ -4,12 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Химмаш</title>
+<link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:#1a1016;color:#fff1e2;font-family:"Arial Narrow","Helvetica Neue",Arial,sans-serif}
 canvas{display:block}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:6vh 6vw;background:linear-gradient(0deg,rgba(24,9,22,.86),rgba(24,9,22,.1) 65%);transition:opacity .6s}
 #start.off{opacity:0;pointer-events:none}
+#cover{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity 1.2s;pointer-events:none}
+.ready #cover{opacity:0}
+#load{max-width:520px;margin:22px 0 0;font-size:17px;line-height:1.5;transition:opacity .5s}
+.ready #load{opacity:0}
+#bar{height:8px;margin:8px 0;border-radius:4px;background:#ffd0a033;overflow:hidden;position:relative}
+#bar i{position:absolute;inset:0;background:#ff7a45;transform:scaleX(0);transform-origin:0 0;transition:transform .4s ease-out}
+#bar::after{content:"";position:absolute;inset:0;width:30%;background:linear-gradient(90deg,#fff0,#fff9,#fff0);animation:run 1.6s linear infinite}
+.failed #bar{display:none}
+.ready #bar::after{animation:none}
+@keyframes run{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+#bytes{font-size:15px;opacity:.8;font-variant-numeric:tabular-nums}
 h1{font-size:clamp(64px,13vw,190px);line-height:.86;font-weight:900;letter-spacing:-.03em;text-transform:uppercase;color:#ffd0a0}
 #start form{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 18px}
 input,button{font:inherit;font-size:19px;padding:13px 18px;border-radius:4px;border:1px solid #ffd0a066;background:#160b14cc;color:inherit;width:250px}
@@ -62,12 +74,15 @@ kbd{font:inherit;font-weight:700;color:#ffc089}
 <div id="hud"><canvas id="map" width="420" height="420"></canvas><div id="speed"></div><div id="tip"></div><div id="say" role="status"></div><div id="quest"><b></b><div id="goal"></div><div id="clock"></div><small>X: отложить дело</small></div><div id="money"></div><div id="friends"><button type="button" class="invite">Позвать друзей · I</button><div id="status"></div><div id="players"></div><div id="go" hidden>P: к другу · Enter: написать</div></div><div id="log" role="log"></div><div id="talk"></div><canvas id="atlas" width="1500" height="1500"></canvas><div id="fps"></div><div id="credit">© участники OpenStreetMap · рельеф: Mapzen Terrain Tiles (SRTM) · деревья: Meta, WRI (CC BY 4.0) · фото башни: ildaaro (CC BY-SA 3.0) · рельеф ДК: Vyacheslav Bukharov (CC BY-SA 4.0) · люди: Microsoft Rocketbox · текстуры: Poly Haven · звуки машин и шагов: OpenGameArt (CC0)</div></div>
 <div id="fade"></div>
 <input id="chat" maxlength="120" placeholder="Написать друзьям, Enter отправит" aria-label="Сообщение друзьям" autocomplete="off">
+<img id="cover" src="/start.webp" alt="" fetchpriority="high">
 <div id="start">
 <h1>Химмаш</h1>
-<form><input id="name" maxlength="18" placeholder="Твоё имя" aria-label="Твоё имя"><button disabled>Загружаю район</button><button type="button" class="invite">Позвать друзей</button></form>
+<div id="load"><div id="stage" role="status">Скачиваю район</div><div id="bar" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100"><i></i></div><div id="bytes">&nbsp;</div></div>
+<form><input id="name" maxlength="18" placeholder="Твоё имя" aria-label="Твоё имя"><button disabled>Загружаю район</button><button type="button" class="invite" disabled>Позвать друзей</button></form>
 <div id="lobby"><span id="net"></span><span id="invited"></span></div>
 <p id="keys"><kbd>WASD</kbd> движение, <kbd>мышь</kbd> камера, <kbd>Shift</kbd> бег, <kbd>Пробел</kbd> прыжок или ручник, <kbd>F</kbd> сесть и выйти, <kbd>H</kbd> сигнал, <kbd>T</kbd> радио, <kbd>E</kbd> войти или сделать, <kbd>R</kbd> поставить машину на колёса, <kbd>M</kbd> карта района и такси, <kbd>N</kbd> звук, <kbd>G</kbd> качество графики, <kbd>Enter</kbd> написать друзьям, <kbd>I</kbd> позвать друзей, <kbd>P</kbd> перенестись к другу</p>
 </div>
-<script type="module" src="/src/main.ts"></script>
+<script type="application/json" id="files">"FILES"</script>
+<script type="module" src="/src/boot.ts"></script>
 </body>
 </html>

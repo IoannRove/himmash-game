@@ -43,6 +43,8 @@ import { createFacades } from './facade'
 import { lampMaps, lightDistrict } from './lamps'
 import { addShopfronts } from './shops'
 import { createYard, yardPoint } from './yard'
+import { stage } from './boot'
+import { hangWires, Trolleys } from './trolley'
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!
 
@@ -73,7 +75,7 @@ HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind
 } as typeof HTMLCanvasElement.prototype.getContext
 const sent = new WeakSet<THREE.Texture>()
 const photos = new Map<string, typeof THREE.Texture.prototype.source>()
-const upload = async () => {
+const upload = async (next: string) => {
   const waiting = new Map<unknown, Set<THREE.Texture>>()
   scene.traverse((o) => {
     for (const material of [(o as THREE.Mesh).material ?? []].flat()) for (const texture of Object.values(material)) {
@@ -92,37 +94,40 @@ const upload = async () => {
     if (image instanceof HTMLCanvasElement) image.width = image.height = 0
   }
   renderer.getContext().flush()
-  await new Promise((done) => setTimeout(done))
+  await stage(next)
 }
 
+await stage('Насыпаю снег')
 const updateSky = createSky(renderer, scene)
 const snow = new Snow(renderer, scene)
 const ground = createGround(scene, snow)
 await Promise.all(['Russo One', 'Oswald'].map((font) => document.fonts.load(`600 40px "${font}"`, 'ПродуктыOzon')))
+await stage('Строю дома')
 createBuildings(scene, world, new Set([DK_ID, 90315300, 159009226, 976185087, 56670395, ...map.buildings.filter((b) => b.street === 'улица Орденоносцев' && b.levels === 25).map((b) => b.id)]))
-await upload()
+await upload('Ставлю башни и ДК')
 await createTowers(scene, world, renderer)
 await createDk(scene, world)
-await upload()
+await upload('Строю церковь')
 await createChurch(scene, world)
 const updateDam = await createDam(scene, world)
-await upload()
+await upload('Строю завод')
 await createFactory(scene, world)
-await upload()
+await upload('Расставляю фонари и остановки')
 createProps(scene, world, ground, renderer)
-await upload()
+await upload('Чищу дворы')
 createYards(scene, world, ground)
 createCourtyards(scene, world, ground)
 createCourts(scene, world, ground)
 createInzhenernaya(scene, world)
-await upload()
+await upload('Сажаю парк')
 const updatePark = await createPark(scene, world)
 createShore(scene, world)
-await upload()
+await upload('Обживаю двор')
 const updateYard = LOOK.homes ? await createYard(scene, world) : null
-await upload()
+await upload('Открываю магазины')
 addShopfronts(scene)
 const interiors = await createInteriors(world, renderer)
+await stage('Вставляю окна')
 const updateFacades = await createFacades(scene)
 const { light: street, update: updateLamps } = lightDistrict(scene)
 for (const { value } of Object.values(lampMaps)) renderer.initTexture(value!)
@@ -241,6 +246,7 @@ const resize = () => {
 addEventListener('resize', resize)
 resize()
 
+await stage('Прогреваю машины')
 const cars: Car[] = []
 const park = (kind: CarKind, color: number, u: number, v: number, turn: number, snowy = true) => {
   const p = dkPoint(u, v)
@@ -314,7 +320,10 @@ gathering.push(...SHELTERS.flatMap(([x, z, face], i) => [[-1.3, 0.5], [0.6, 1.2]
   const [px, pz] = [x + Math.cos(face) * s + Math.sin(face) * o, z - Math.sin(face) * s + Math.cos(face) * o]
   return new THREE.Vector3(px, height(px, pz) + 0.05, pz)
 })))
+await stage('Зову соседей')
 const traffic = new Traffic(scene, world, 30)
+const trolleys = new Trolleys(scene, world)
+hangWires(scene)
 const crowd = new Crowd(scene, 56, gathering)
 
 const hero = new Person(0, scene)
@@ -478,7 +487,6 @@ renderer.domElement.addEventListener('click', () => playing && Promise.resolve(r
 
 const button = $<HTMLButtonElement>('form button')
 const nameInput = $<HTMLInputElement>('#name')
-nameInput.value = localStorage.getItem('himmash-name') ?? ''
 $('form').addEventListener('submit', (e) => {
   e.preventDefault()
   if (playing) return
@@ -534,6 +542,7 @@ let bank = 0
 let stride = 0
 let left = false
 const passer = { far: 1e3, speed: 0 }
+const electric = { far: 1e3, speed: 0 }
 let last = performance.now()
 let frames = 0
 let tick = 0
@@ -558,7 +567,8 @@ function step(dt: number) {
     for (const r of friends.remote.values()) obstacles.push(r.car ? r.car.group.position : r.person.group.position)
     threat.p = at
     threat.v = driving ? Math.abs(driving.speed) : 0
-    traffic.update(dt, obstacles, performance.now() / 1000)
+    traffic.update(dt, obstacles, performance.now() / 1000, trolleys.spots)
+    trolleys.update(dt, obstacles, traffic.cars, performance.now() / 1000)
     crowd.update(dt, threats, at)
   }
 
@@ -691,9 +701,14 @@ function frame(now: number) {
     const far = car.group.position.distanceTo(camera.position)
     if (far < passer.far) Object.assign(passer, { far, speed: car.speed })
   }
+  electric.far = 1e3
+  for (const { group, pace } of trolleys.list) {
+    const far = group.position.distanceTo(camera.position)
+    if (far < electric.far) Object.assign(electric, { far, speed: pace })
+  }
   const [ahead, astern] = [['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']].map((codes) => codes.some((c) => keys.has(c)))
   const gas = driving && (driving.speed > 1 ? ahead : ahead || astern) ? 1 : 0
-  sound?.update(dt, !!driving, speed, gas, driving?.slip ?? 0, driving?.whirl ?? 0, passer)
+  sound?.update(dt, !!driving, speed, gas, driving?.slip ?? 0, driving?.whirl ?? 0, passer, electric)
 
   composer.render()
 
@@ -820,7 +835,7 @@ function frame(now: number) {
 }
 
 const quests = createQuests({ scene, snow, hero: () => (driving ? driving.group.position : hero.group.position), car: () => driving, indoors: () => !!room, world, cars, traffic: () => traffic.cars.map((t) => t.car.group.position) })
-await upload()
+await upload('Почти готово')
 scene.traverse((o) => {
   const { geometry } = o as THREE.Mesh
   if (!(o instanceof THREE.Mesh) || o.name === 'track' || geometry.hasAttribute('skinIndex')) return
@@ -829,8 +844,7 @@ scene.traverse((o) => {
     if (part instanceof THREE.BufferAttribute && part.usage === THREE.StaticDrawUsage) part.onUpload(function (this: { array: THREE.TypedArray | null }) { this.array = null })
   }
 })
-button.disabled = false
-button.textContent = 'Выйти во двор'
 requestAnimationFrame(frame)
+interiors.warm()
 
-if (import.meta.env.DEV) Object.assign(window, { game: { RAPIER, ground, hero, composer, keys, cars, mine, body, traffic, crowd, friends, renderer, camera, scene, toggleCar, quests, step, rooms: interiors.rooms, pass, say, get driving() { return driving }, get sound() { return sound }, get playing() { return playing }, set playing(v: boolean) { playing = v; $('#start').classList.toggle('off', v); $('#hud').classList.toggle('on', v) }, view: (y: number, p: number) => { yaw = y; pitch = p; look = 3 } } })
+if (import.meta.env.DEV) Object.assign(window, { game: { RAPIER, ground, hero, composer, keys, cars, mine, body, traffic, trolleys, crowd, friends, renderer, camera, scene, toggleCar, quests, step, rooms: interiors.rooms, pass, say, get driving() { return driving }, get sound() { return sound }, get playing() { return playing }, set playing(v: boolean) { playing = v; $('#start').classList.toggle('off', v); $('#hud').classList.toggle('on', v) }, view: (y: number, p: number) => { yaw = y; pitch = p; look = 3 } } })

@@ -17,7 +17,7 @@ const [moves, ...avatars] = await Promise.all([
     scene.traverse((o) => {
       if (!(o instanceof THREE.SkinnedMesh)) return
       const part = (o.material as THREE.Material).name
-      const map = pictures.load(`${base}${name}_${part}${name === names[0] && part === 'body' && !LOOK.bare ? '_winter' : ''}.${part === 'opacity' ? 'png' : 'jpg'}`)
+      const map = pictures.load(`${base}${name}_${part}${name === names[0] && part === 'body' && !LOOK.bare ? '_winter' : ''}.webp`)
       map.colorSpace = THREE.SRGBColorSpace
       map.anisotropy = 4
       o.material = new THREE.MeshStandardMaterial({ map, roughness: 0.85, alphaTest: part === 'opacity' ? 0.25 : 0, alphaToCoverage: part === 'opacity', side: part === 'opacity' ? THREE.DoubleSide : THREE.FrontSide, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: LOOK.lamps ? 0.11 : 0 })

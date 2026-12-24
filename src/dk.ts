@@ -62,7 +62,7 @@ export async function createDk(scene: THREE.Scene, world: RAPIER.World) {
   stoneMap.anisotropy = 16
   stoneMap.onUpdate = () => { stoneCanvas.width = stoneCanvas.height = 0 }
   const stone = new THREE.MeshStandardMaterial({ map: stoneMap, roughness: 0.8 })
-  const plaster = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/plastered_wall_diff.jpg`)
+  const plaster = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/plastered_wall_diff.webp`)
   plaster.wrapS = plaster.wrapT = THREE.RepeatWrapping
   plaster.colorSpace = THREE.SRGBColorSpace
   plaster.anisotropy = 8

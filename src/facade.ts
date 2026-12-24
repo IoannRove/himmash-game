@@ -342,7 +342,7 @@ async function layers(part: 'diff' | 'nor') {
   c.width = c.height = 1024
   const g = c.getContext('2d', { willReadFrequently: true })!
   for (const [i, name] of names.entries()) {
-    const image = await new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}tex/${name}_${part}.jpg`)
+    const image = await new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}tex/${name}_${part}.${part === 'diff' ? 'webp' : 'jpg'}`)
     g.drawImage(image, 0, 0, 1024, 1024)
     const pixels = g.getImageData(0, 0, 1024, 1024).data
     if (part === 'diff' && name === 'brick_wall_006') for (let k = 0; k < pixels.length; k += 4) {
@@ -365,7 +365,7 @@ async function layers(part: 'diff' | 'nor') {
 
 const sheets = new Map<string, THREE.Texture[]>()
 export function photo(name: string, part: 'diff' | 'nor') {
-  const url = `${import.meta.env.BASE_URL}tex/${name}_${part}.jpg`
+  const url = `${import.meta.env.BASE_URL}tex/${name}_${part}.${part === 'diff' ? 'webp' : 'jpg'}`
   if (!sheets.has(url)) sheets.set(url, [new THREE.TextureLoader().load(url, () => sheets.get(url)!.forEach((copy) => { copy.needsUpdate = true }))])
   const t = sheets.get(url)![0].clone()
   sheets.get(url)!.push(t)

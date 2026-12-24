@@ -32,7 +32,7 @@ export async function createFactory(scene: THREE.Scene, world: RAPIER.World) {
   const roll = (n: number) => Math.abs((Math.sin(n * 127.1) * 43758.5453) % 1)
 
   const even = async (name: string, wide: number, high: number, amount: number, dirty: boolean) => {
-    const image = await new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}tex/${name}_diff.jpg`)
+    const image = await new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}tex/${name}_diff.webp`)
     const c = document.createElement('canvas')
     c.width = wide
     c.height = high

@@ -39,7 +39,8 @@ export async function createInteriors(world: RAPIER.World, renderer: THREE.WebGL
 
   const plans: Plan[] = [house, palace, shop, church, cafe, gate].map((make, i) => make(new THREE.Vector3(-300 + i * 130, FLOOR, 0)))
   const kits = plans.map((plan) => new Kit(world, plan.origin))
-  const lit = plans.map((plan) => fetch(`${import.meta.env.BASE_URL}rooms/${plan.key}.bin`).then(async (r) => (r.ok && !r.headers.get('content-type')?.includes('html') ? new Uint16Array(await r.arrayBuffer()) : undefined), () => undefined))
+  const lit = plans.map(() => null as Promise<Uint16Array<ArrayBuffer> | undefined> | null)
+  const fetchLight = (index: number) => lit[index] ??= fetch(`${import.meta.env.BASE_URL}rooms/${plans[index].key}.bin`).then(async (r) => (r.ok && !r.headers.get('content-type')?.includes('html') ? new Uint16Array(await r.arrayBuffer()) : undefined), () => undefined)
   const light = plans.map(() => null as THREE.Data3DTexture | null)
   const pictures = plans.map(() => [] as THREE.WebGLRenderTarget[])
   const count = (plan: Plan) => new THREE.Vector3(...plan.high).sub(new THREE.Vector3(...plan.low)).divideScalar(plan.cell).round()
@@ -87,7 +88,7 @@ export async function createInteriors(world: RAPIER.World, renderer: THREE.WebGL
       kit.finish()
       inside.add(kit.group)
       light[index] = atlas(count(plan))
-      lit[index].then((data) => {
+      fetchLight(index).then((data) => {
         if (!data || !kit.group.parent) return
         light[index]!.dispose()
         light[index] = atlas(count(plan), data)
@@ -150,5 +151,6 @@ export async function createInteriors(world: RAPIER.World, renderer: THREE.WebGL
     pictures[index] = []
     return result
   } } })
-  return { inside, rooms, update }
+  const warm = async () => { for (const index of plans.keys()) await fetchLight(index) }
+  return { inside, rooms, update, warm }
 }

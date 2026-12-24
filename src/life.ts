@@ -53,7 +53,7 @@ export class Traffic {
     }
   }
 
-  update(dt: number, obstacles: THREE.Vector3[], time: number) {
+  update(dt: number, obstacles: THREE.Vector3[], time: number, buses: THREE.Vector3[]) {
     const red = signals.filter((s) => isRed(s.group, time))
     for (const t of this.cars) {
       const p = t.car.group.position
@@ -72,6 +72,7 @@ export class Traffic {
       t.wait = held ? t.wait + dt : t.wait > 3.5 ? (t.wait + dt > 9 ? 0 : t.wait + dt) : 0
       t.swerve += ((t.wait > 3.5 ? 2.3 : 0) - t.swerve) * Math.min(1, dt * 1.4)
       if (t.wait > 3.5) target = Math.min(target, 2.6)
+      for (const b of buses) ahead(b.x, b.z, 17)
       for (const other of this.cars) if (other !== t) ahead(other.car.group.position.x, other.car.group.position.z, 16)
       for (const { x, z, d } of red) {
         const along = (x - p.x) * fx + (z - p.z) * fz
@@ -86,7 +87,7 @@ export class Traffic {
         const straight = options.filter((o) => o.dot > 0.85)
         const pool = straight.length && Math.random() < 0.82 ? straight : options
         const lost = Math.hypot(p.x - obstacles[0].x, p.z - obstacles[0].z) > 420
-        const far = this.edges.filter((e) => e.pace > 8 && Math.abs(Math.hypot(e.a[0] - obstacles[0].x, e.a[1] - obstacles[0].z) - 300) < 90)
+        const far = this.edges.filter((e) => e.pace > 8 && Math.abs(Math.hypot(e.a[0] - obstacles[0].x, e.a[1] - obstacles[0].z) - 300) < 90 && !buses.some((b) => Math.hypot(b.x - e.a[0], b.z - e.a[1]) < 18))
         if (pool.length && (!lost || !far.length)) t.edge = pool[Math.floor(Math.random() * pool.length)].n
         else {
           if (!far.length) far.push(...this.edges)
