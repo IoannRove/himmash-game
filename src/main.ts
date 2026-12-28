@@ -434,6 +434,7 @@ const reachable = () => {
   const p = body.translation()
   const foot = new THREE.Vector3(p.x, p.y - 0.88, p.z)
   if (driving || busy) return undefined
+  if (ride.helm) return ride.offer(foot)
   if (fun.on) return fun.offer()
   const act = actions.filter((a) => !!a.aboard === !!ride.bus && (!a.ready || a.ready()) && a.at.distanceTo(foot) < a.reach).sort((a, b) => a.at.distanceTo(foot) - b.at.distanceTo(foot))[0]
   if (sledge.on) return { label: 'слезть со снегоката', run: () => sledge.rise() }
@@ -469,6 +470,14 @@ const toggleCar = () => {
     hero.group.rotation.set(0, facing, 0)
     scene.add(hero.group)
   } else {
+    const bus = ride.near(place())
+    if (bus) {
+      ride.steer(bus)
+      capsule.setEnabled(false)
+      velocity.set(0, 0, 0)
+      look = 0
+      return sound?.door(true)
+    }
     const car = nearest()
     if (!car) return
     taken = cars.includes(car) ? [car.group.position.x, car.group.position.z] : null
@@ -489,7 +498,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code)
   if (e.code === 'KeyF') toggleCar()
   if (e.code === 'KeyT' && driving && sound) say(sound.tune(), 3)
-  if (e.code === 'KeyH' && driving) {
+  if (e.code === 'KeyH' && (driving || ride.helm)) {
     dispatchEvent(new CustomEvent('horn', { detail: 0 }))
     friends.honk()
   }
@@ -528,6 +537,7 @@ addEventListener('keydown', (e) => {
       say(name, 3)
     }
   }
+  if (e.code === 'KeyR' && ride.helm) trolleys.rail(ride.bus!)
   if (e.code === 'KeyR' && driving) {
     const p = driving.group.position
     const f = new THREE.Vector3(0, 0, 1).applyQuaternion(driving.group.quaternion)
@@ -628,9 +638,10 @@ function step(dt: number) {
     for (const { person } of crowd.people) obstacles.push(person.group.position)
     for (const r of friends.remote.values()) if (!r.state.bus) obstacles.push(r.car ? r.car.group.position : r.person.group.position)
     traffic.update(dt, obstacles, performance.now() / 1000, trolleys.spots)
+    if (ride.helm) ride.bus!.pilot = { gas: forward, turn: -right, brake: pressed('Space') }
     const course = ride.bus?.group.rotation.y ?? 0
     trolleys.update(dt, obstacles.filter((o) => o === at || !cars.some((car) => car.group.position === o)), [...traffic.cars, ...cars.filter((car) => car !== driving).map((car) => ({ car }))], performance.now() / 1000, ride.bus)
-    if (ride.bus) yaw += Math.atan2(Math.sin(ride.bus.group.rotation.y - course), Math.cos(ride.bus.group.rotation.y - course))
+    if (ride.bus && !ride.helm) yaw += Math.atan2(Math.sin(ride.bus.group.rotation.y - course), Math.cos(ride.bus.group.rotation.y - course))
     crowd.update(dt, [...cars.map((car) => ({ p: car.group.position, v: new THREE.Vector3(0, 0, car.speed).applyQuaternion(car.group.quaternion) })), ...[sledge, second].filter((s) => s.on).map((s) => ({ p: s.group.position, v: new THREE.Vector3(Math.sin(s.yaw) * s.speed, 0, Math.cos(s.yaw) * s.speed) })), ...traffic.cars.map(({ car, yaw: way, pace: v }) => ({ p: car.group.position, v: new THREE.Vector3(Math.sin(way) * v, 0, Math.cos(way) * v) })), ...trolleys.list.map((t) => ({ p: t.group.position, v: new THREE.Vector3(Math.sin(t.group.rotation.y) * t.pace, 0, Math.cos(t.group.rotation.y) * t.pace) }))], at)
   }
 
@@ -639,7 +650,7 @@ function step(dt: number) {
     if (wish.lengthSq() > 0) wish.normalize()
     wish.multiplyScalar(pressed('ShiftLeft', 'ShiftRight') ? 4.8 : 1.6).multiplyScalar(room || ground.at(body.translation().x, body.translation().z) ? 1 : 0.8)
     if (ride.bus) wish.clampLength(0, 2.4)
-    if (room || ride.bus || !fun.skate(dt, velocity, wish, pressed('Space'))) velocity.lerp(ride.seat < 0 ? wish : wish.set(0, 0, 0), Math.min(1, dt * 9))
+    if (room || ride.bus || !fun.skate(dt, velocity, wish, pressed('Space'))) velocity.lerp(ride.seat < 0 && !ride.helm ? wish : wish.set(0, 0, 0), Math.min(1, dt * 9))
     if (wish.lengthSq() > 0 && !ride.bus) {
       const want = Math.atan2(wish.x, wish.z)
       facing += Math.atan2(Math.sin(want - facing), Math.cos(want - facing)) * Math.min(1, dt * 10)
@@ -733,19 +744,33 @@ function frame(now: number) {
     look = Math.max(0, look - dt)
     if (look === 0 && fun.course !== null) yaw += Math.atan2(Math.sin(fun.course - yaw), Math.cos(fun.course - yaw)) * Math.min(1, dt * 3)
     focus.copy(fun.place()).add(new THREE.Vector3(0, 1.1, 0))
+  } else if (ride.helm) {
+    const bus = ride.bus!
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(bus.group.quaternion)
+    look = Math.max(0, look - dt)
+    if (look === 0) {
+      yaw += Math.atan2(Math.sin(bus.yaw - yaw), Math.cos(bus.yaw - yaw)) * Math.min(1, dt * 3)
+      pitch += (0.2 - pitch) * Math.min(1, dt * 2)
+    }
+    facing = bus.yaw
+    focus.copy(bus.group.position).add(new THREE.Vector3(0, 2.7, 0))
+    distance = 13.5
+    headlight.position.copy(bus.group.position).addScaledVector(f, ZIU.nose + 0.2).add(new THREE.Vector3(0, 1, 0))
+    headlight.target.position.copy(headlight.position).addScaledVector(f, 12).add(new THREE.Vector3(0, -1.2, 0))
   } else if (ride.bus) focus.set(-Math.cos(yaw) * 0.2, ride.seat < 0 ? 1.55 : 1.35, Math.sin(yaw) * 0.2).add(ride.seat < 0 ? seen! : new THREE.Vector3(...ZIU.seats[ride.seat].at).setY(ZIU.floor).applyMatrix4(ride.bus.group.matrixWorld))
   else focus.copy(hero.group.position).add(new THREE.Vector3(-Math.cos(yaw) * 0.42, 1.52, Math.sin(yaw) * 0.42))
-  headlight.intensity = driving ? 38 * (0.3 + 0.7 * night.value) : 0
+  headlight.intensity = driving || ride.helm ? 38 * (0.3 + 0.7 * night.value) : 0
   dome.intensity = (driving ? 0.7 : ride.bus ? 2.2 : 0) * night.value
   dome.distance = ride.bus ? 5 : 1.35
   if (seen) dome.position.set(0, ZIU.ceiling - 0.25, ride.z).applyMatrix4(ride.bus!.group.matrixWorld)
   if (driving) dome.position.set(0, CABINS[driving.kind].top - 0.16, CABINS[driving.kind].seat + 0.42).applyQuaternion(driving.group.quaternion).add(driving.group.position)
   const back = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
-  if (ride.bus) distance = ride.view(focus, back) + 0.2
-  const hit = ride.bus ? null : world.castRay(new RAPIER.Ray(focus, back), distance, true, undefined, undefined, capsule, driving?.body ?? body)
-  camera.position.copy(focus).addScaledVector(back, Math.max(ride.bus ? 0.05 : 0.5, (hit ? hit.timeOfImpact : distance) - 0.2))
-  if (hit) camera.position.y += (1 - hit.timeOfImpact / distance) * (driving ? 2 : 0.55)
-  hero.group.visible = !!driving || camera.position.distanceTo(focus) > (ride.bus ? 0.75 : 0.95)
+  const inside = !!ride.bus && !ride.helm
+  if (inside) distance = ride.view(focus, back) + 0.2
+  const hit = inside ? null : world.castRay(new RAPIER.Ray(focus, back), distance, true, undefined, undefined, capsule, driving?.body ?? ride.bus?.body ?? body)
+  camera.position.copy(focus).addScaledVector(back, Math.max(inside ? 0.05 : 0.5, (hit ? hit.timeOfImpact : distance) - 0.2))
+  if (hit) camera.position.y += (1 - hit.timeOfImpact / distance) * (driving || ride.helm ? 2 : 0.55)
+  hero.group.visible = !!driving || ride.helm || camera.position.distanceTo(focus) > (ride.bus ? 0.75 : 0.95)
   if (!room) camera.position.y = Math.max(height(camera.position.x, camera.position.z) + 0.25, camera.position.y)
   if (!room) for (const { group } of fleet) {
     const dx = camera.position.x - group.position.x
@@ -792,8 +817,8 @@ function frame(now: number) {
     updateShade?.()
   }
   if (playing) quests.update(dt)
-  const speed = driving ? driving.speed : sledge.on ? sledge.speed : pace
-  friends.update(dt, !playing ? null : { x: driving ? driving.group.position.x : p.x, y: driving ? driving.group.position.y : p.y - 0.88, z: driving ? driving.group.position.z : p.z, yaw: driving ? Math.atan2(2 * (driving.group.quaternion.w * driving.group.quaternion.y + driving.group.quaternion.x * driving.group.quaternion.z), 1 - 2 * (driving.group.quaternion.x ** 2 + driving.group.quaternion.y ** 2)) : facing, speed, car: driving?.kind ?? null, color: driving?.color ?? 0, room: room ? interiors.rooms.indexOf(room) : -1, from: taken, air: !driving && !grounded, bus: ride.bus && [trolleys.list.indexOf(ride.bus), ride.bus.s, ride.aboard, ride.x, ride.z, ride.turn, ride.seat], sled: sledge.on }, driving, driving ? driving.group.position : room ? { x: room.door[0], y: 0, z: room.door[1] } : p)
+  const speed = driving ? driving.speed : ride.helm ? ride.bus!.pace : sledge.on ? sledge.speed : pace
+  friends.update(dt, !playing ? null : { x: driving ? driving.group.position.x : p.x, y: driving ? driving.group.position.y : p.y - 0.88, z: driving ? driving.group.position.z : p.z, yaw: driving ? Math.atan2(2 * (driving.group.quaternion.w * driving.group.quaternion.y + driving.group.quaternion.x * driving.group.quaternion.z), 1 - 2 * (driving.group.quaternion.x ** 2 + driving.group.quaternion.y ** 2)) : facing, speed, car: driving?.kind ?? null, color: driving?.color ?? 0, room: room ? interiors.rooms.indexOf(room) : -1, from: taken, air: !driving && !grounded, bus: ride.bus && [trolleys.list.indexOf(ride.bus), ride.bus.s, ride.aboard, ride.x, ride.z, ride.turn, ride.seat], sled: sledge.on, helm: ride.helm ? [ride.bus!.x, ride.bus!.z, ride.bus!.yaw, ride.bus!.pace, ride.bus!.steer, +ride.bus!.doors, +ride.bus!.off, ride.bus!.served, ride.taken] : null }, driving, driving ? driving.group.position : room ? { x: room.door[0], y: 0, z: room.door[1] } : p)
   if (room || (ride.bus && ride.seat < 0)) {
     stride += pace * dt
     if (stride > (pace > 3 ? 1.1 : 0.72)) {
@@ -838,10 +863,11 @@ function frame(now: number) {
 
   tick++
   if (tick % 6 === 0) {
-    const dial = driving ? `${Math.round(Math.abs(speed) * 3.6)}<small>км/ч</small>` : ''
+    const dial = driving || ride.helm ? `${Math.round(Math.abs(speed) * 3.6)}<small>км/ч</small>` : ''
     if (dial !== shown.dial) $('#speed').innerHTML = shown.dial = dial
     const offer = reachable()
-    const tip = offer ? `E: ${offer.label}` : !driving && !room && !ride.bus && !sledge.on && (sledge.towed || nearest()) ? `F: ${sledge.towed ? 'бросить верёвку' : 'сесть в машину'}` : ''
+    const ahead = ride.helm ? trolleys.next(ride.bus!) : null
+    const tip = ahead && ride.bus!.off ? `Штанги слетели. ${offer ? `E: ${offer.label}, ` : Math.abs(ride.bus!.pace) > 0.2 ? 'Остановись. ' : ''}R: вернуться на линию` : ahead && !offer ? `Следующая: ${ahead.name || 'новый круг'}${ahead.name ? `, ${Math.max(0, Math.round(ahead.gap))} м` : ''}` : offer ? `E: ${offer.label}` : !driving && !room && !ride.bus && !sledge.on && (sledge.towed || ride.near(place()) || nearest()) ? `F: ${sledge.towed ? 'бросить верёвку' : ride.near(place()) ? 'сесть за руль троллейбуса' : 'сесть в машину'}` : ''
     if (tip !== shown.tip) $('#tip').textContent = shown.tip = tip
   }
   if (atlas.canvas.classList.contains('on')) {

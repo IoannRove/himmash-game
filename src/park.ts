@@ -2029,6 +2029,8 @@ export async function createPark(scene: THREE.Scene, world: RAPIER.World) {
   }
   for (const [n, [x, z, dx, dz]] of GATES.entries()) for (const off of [-4, -2.4, -0.8, 0.8, 2.4, 4, ...(n < 3 ? [-10.4, -8.8, -7.2, -5.6, 5.6, 7.2, 8.8, 10.4] : [])]) {
     const [px, pz] = [x - dz * off, z + dx * off]
+    const post = new THREE.Vector3(px, 0, pz)
+    if (map.roads.some((r) => r.name === 'Инженерная улица' && r.pts.slice(1).some(([bx, bz], i) => new THREE.Line3(new THREE.Vector3(r.pts[i][0], 0, r.pts[i][1]), new THREE.Vector3(bx, 0, bz)).closestPointToPoint(post, true, new THREE.Vector3()).distanceTo(post) < r.width / 2 + 0.5))) continue
     const p = place(px, Y(px, pz), pz)
     p.tube('paint', [0, -0.2, 0], [0, 0.72, 0], 0.13, 0x9a968e, 10, 0.1)
     p.tube('paint', [0, 0.5, 0], [0, 0.6, 0], 0.112, RED, 10, 0.108)

@@ -13,6 +13,8 @@ export class Ride {
   seat = -1
   aboard = 0
   staff = false
+  helm = false
+  taken = 0
   x = 0
   z = 0
   turn = 0
@@ -21,15 +23,22 @@ export class Ride {
   private since = -1
   private waited = 0
   private clerk = 0
+  private shut = true
 
   constructor(private hero: Person, private trolleys: Trolleys, private pay: (sum: number) => boolean, private leave: (at: THREE.Vector3, yaw: number) => void) {}
 
   offer(foot: THREE.Vector3) {
     const { bus } = this
+    if (bus && this.helm) {
+      if (Math.abs(bus.pace) > 0.2) return
+      if (bus.off) return this.trolleys.gap(bus) < 4.6 ? { label: 'поставить штанги на провода', run: () => { bus.off = false } } : undefined
+      return { label: bus.doors ? 'закрыть двери' : 'открыть двери', run: () => this.doors() }
+    }
     if (bus) {
       if (!this.paid && !this.staff && bus.conductor.group.parent === bus.group && Math.abs(this.clerk - this.z) < 1.3) return { label: `оплатить проезд, ${FARE} ₽`, run: () => this.settle() }
       if (this.seat >= 0) return { label: 'встать', run: () => this.rise() }
       if (bus.open > 0.7 && ZIU.doors.some(([a, b]) => this.z > a - 0.2 && this.z < b + 0.2) && this.x < ZIU.walk[0] + 0.45) return { label: 'выйти', run: () => this.exit() }
+      if (this.seat < 0 && this.z > 4 && !this.staff && !bus.remote) return { label: 'сесть за руль', run: () => this.steer(bus) }
       const seat = ZIU.seats.map(({ at }, i) => ({ i, gap: Math.hypot(at[0] - this.x, at[2] - this.z) })).filter(({ i, gap }) => gap < 0.95 && !bus.riders.some((r) => r.seat === i)).sort((a, b) => a.gap - b.gap)[0]
       return seat && { label: 'сесть', run: () => this.sit(seat.i) }
     }
@@ -38,6 +47,52 @@ export class Ride {
       const door = ZIU.doors.findIndex(([a, b]) => new THREE.Vector3(-ZIU.half - 0.4, 0, (a + b) / 2).applyMatrix4(t.group.matrixWorld).distanceTo(foot) < 1.5)
       if (door >= 0) return { label: `войти в троллейбус ${t.ref}, проезд ${FARE} ₽`, run: () => this.enter(t, door) }
     }
+  }
+
+  near(foot: THREE.Vector3) {
+    if (this.staff) return
+    return this.trolleys.list.map((t) => ({ t, at: t.group.worldToLocal(foot.clone()) })).find(({ t, at }) => !t.remote && Math.abs(at.x) < ZIU.half + 1.6 && Math.abs(at.z - ZIU.driver.at[2]) < 1.8 && Math.abs(at.y) < 2)?.t
+  }
+
+  steer(bus: Trolley) {
+    if (this.seat >= 0) this.rise()
+    if (this.bus !== bus) this.aboard = 0
+    this.bus = bus
+    this.helm = this.paid = true
+    this.taken = Date.now()
+    this.x = ZIU.driver.at[0]
+    this.z = ZIU.driver.at[2]
+    bus.pilot = { gas: 0, turn: 0, brake: false }
+    bus.doors = false
+    bus.wait = 0
+    this.hero.sit(bus.grasp)
+    say('Ты за рулём. W и S: ход и тормоз, A и D: руль, пробел: резкий тормоз. На остановке E: двери. Не уезжай далеко от проводов, штанги слетят. F: выйти.', 9)
+  }
+
+  yield() {
+    this.helm = false
+    this.x = 0
+    this.z = 3.9
+    this.waited = this.bus!.wait
+    this.since = this.bus!.served
+    this.shut = !this.bus!.doors
+    this.rise()
+    say('За руль уже сел друг. Ты теперь пассажир.', 4)
+  }
+
+  private doors() {
+    const bus = this.bus!
+    bus.doors = !bus.doors
+    const here = this.trolleys.stand(bus)
+    if (bus.doors && here >= 0) bus.served = here
+    this.announce(bus)
+  }
+
+  private announce(bus: Trolley) {
+    const { name, gap } = this.trolleys.next(bus)
+    if (!bus.doors) return say(name ? `Осторожно, двери закрываются. Следующая остановка: ${name}, ${Math.round(gap / 10) * 10} м.` : 'Осторожно, двери закрываются. Дальше новый круг.', 5)
+    const here = this.trolleys.stand(bus)
+    if (here >= 0) say(`${NAMES[here]}.`, 3)
   }
 
   enter(bus: Trolley, door: number) {
@@ -51,6 +106,7 @@ export class Ride {
     this.paid = this.asked = false
     this.since = bus.served
     this.waited = bus.wait
+    this.shut = !bus.doors
     this.clerk = ZIU.conductor.at[2]
   }
 
@@ -71,15 +127,22 @@ export class Ride {
     this.seat = -1
     this.hero.stand()
     this.hero.group.scale.setScalar(1)
+    this.bus!.group.parent!.add(this.hero.group)
   }
 
   exit() {
     const { bus } = this
     if (!bus) return
-    if (bus.open < 0.6) return say('Двери закрыты. Выйти можно на остановке.', 3)
+    if (this.helm && Math.abs(bus.pace) > 1) return say('Сначала остановись.', 3)
+    if (!this.helm && bus.open < 0.6) return say('Двери закрыты. Выйти можно на остановке.', 3)
     if (this.seat >= 0) this.rise()
+    if (this.helm) {
+      this.helm = false
+      this.hero.stand()
+      this.trolleys.release(bus)
+    }
     const [a, b] = [...ZIU.doors].sort((p, q) => Math.abs(p[0] + p[1] - this.z * 2) - Math.abs(q[0] + q[1] - this.z * 2))[0]
-    const at = new THREE.Vector3(-ZIU.half - 0.75, 0, (a + b) / 2).applyMatrix4(bus.group.matrixWorld)
+    const at = this.trolleys.doorstep(bus, (a + b) / 2)
     this.bus = null
     this.leave(at, bus.group.rotation.y - Math.PI / 2)
   }
@@ -100,6 +163,7 @@ export class Ride {
     const { bus } = this
     if (!bus) return
     this.aboard += dt
+    if (this.helm) return
 
     if (this.seat < 0) {
       const way = wish.clone().applyAxisAngle(UP, -bus.group.rotation.y)
@@ -137,14 +201,16 @@ export class Ride {
       }
     }
 
+    if (bus.remote && this.shut === bus.doors) this.announce(bus)
+    this.shut = !bus.doors
     if (bus.wait > this.waited + 1) {
       if (bus.served === LAST) say(`${NAMES[LAST]}. Дальше троллейбус уходит из района, выходи здесь.`, 5)
       else say(`${NAMES[bus.served]}.`, 3)
     }
-    if (this.waited > 1.3 && bus.wait <= 1.3) say(`Осторожно, двери закрываются. Следующая остановка: ${this.trolleys.next(bus)}.`, 4)
+    if (this.waited > 1.3 && bus.wait <= 1.3) say(`Осторожно, двери закрываются. Следующая остановка: ${this.trolleys.next(bus).name}.`, 4)
     this.waited = bus.wait
     if (bus.open < 0.9) return
-    if (bus.served === LAST && bus.wait < 3) return this.exit()
+    if (!bus.remote && bus.served === LAST && bus.wait < 3) return this.exit()
     if (this.asked && !this.paid && !this.staff && bus.served !== this.since) {
       say('Кондуктор: «Зайцев не возим. Выходим, выходим!»', 5)
       this.exit()
@@ -155,7 +221,8 @@ export class Ride {
     const { bus, hero } = this
     if (!bus) return null
     const at = new THREE.Vector3(this.x, ZIU.floor, this.z).applyMatrix4(bus.group.matrixWorld)
-    if (this.seat >= 0) return at
+    if (this.helm) hero.sit(bus.grasp)
+    if (this.helm || this.seat >= 0) return at
     hero.group.position.copy(at)
     hero.group.quaternion.copy(bus.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, this.turn))
     hero.animate(dt, pace)

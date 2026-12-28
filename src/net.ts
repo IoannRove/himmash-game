@@ -6,10 +6,10 @@ import { Person } from './person'
 import type { Ride } from './ride'
 import { buildSledge } from './sledge'
 import { slope, within } from './terrain'
-import type { Trolleys } from './trolley'
+import { track, type Trolleys } from './trolley'
 import { ZIU } from './ziu'
 
-export type State = { t: number; name: string; x: number; y: number; z: number; yaw: number; speed: number; car: CarKind | null; color: number; room: number; from: number[] | null; air: boolean; bus: number[] | null; sled: boolean }
+export type State = { t: number; name: string; x: number; y: number; z: number; yaw: number; speed: number; car: CarKind | null; color: number; room: number; from: number[] | null; air: boolean; bus: number[] | null; sled: boolean; helm: number[] | null }
 
 const RELAYS = ['wss://relay.snort.social', 'wss://relay.primal.net', 'wss://relay.dwadziesciajeden.pl', 'wss://nostr.hifish.org', 'wss://soloco.nl', 'wss://relay.nostrhub.fr', 'wss://nostr.sathoarder.com', 'wss://nostr.data.haus']
 const LIMIT = 12
@@ -133,9 +133,9 @@ export class Friends {
     this.horns.onMessage((_, { peerId }) => {
       const r = this.remote.get(peerId)
       const now = performance.now()
-      if (!r?.car || now - r.horned < 700) return
+      if ((!r?.car && !r?.state.helm) || now - r.horned < 700) return
       r.horned = now
-      dispatchEvent(new CustomEvent('horn', { detail: r.car.group.position.distanceTo(this.me) }))
+      dispatchEvent(new CustomEvent('horn', { detail: r.label.position.distanceTo(this.me) }))
     })
   }
 
@@ -173,7 +173,7 @@ export class Friends {
 
   private receive(id: string, data: State) {
     if (!data || typeof data !== 'object') return
-    const { t, x, y, z, yaw, speed, color, room, car, from, air, bus, sled } = data
+    const { t, x, y, z, yaw, speed, color, room, car, from, air, bus, sled, helm } = data
     if (![t, x, y, z, yaw, speed, color, room].every((v) => Number.isFinite(v))) return
     if (t < 0 || t > 1e10) return
     if (!Number.isInteger(room) || room < -1 || room >= this.rooms.length) return
@@ -184,6 +184,7 @@ export class Friends {
       yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), speed: THREE.MathUtils.clamp(speed, -70, 70), color: this.colors.includes(color) ? color : this.colors[0],
       from: Array.isArray(from) && from.length === 2 && from.every((v) => Number.isFinite(v)) ? [from[0], from[1]] : null,
       bus: car === null && room < 0 && Array.isArray(bus) && bus.length === 7 && bus.every((v) => Number.isFinite(v)) && this.trolleys.list[bus[0]] && Math.abs(bus[3]) < 2 && Math.abs(bus[4]) < 8 && (bus[6] === -1 || !!ZIU.seats[bus[6]]) ? bus : null,
+      helm: Array.isArray(helm) && helm.length === 9 && helm.every((v) => Number.isFinite(v)) && within(helm[0], helm[1]) && Math.abs(helm[3]) < 20 && Math.abs(helm[4]) < 1 ? helm : null,
     }
     const late = performance.now() - t
     let r = this.remote.get(id)
@@ -205,6 +206,18 @@ export class Friends {
       return
     }
     if (t < r.state.t + 30) return
+    const led = r.state.helm && r.state.bus ? this.trolleys.list[r.state.bus[0]] : null
+    const steered = state.helm && state.bus ? this.trolleys.list[state.bus[0]] : null
+    if (led?.remote?.id === id && led !== steered) this.trolleys.release(led)
+    if (steered?.pilot && state.helm![8] < this.ride.taken) {
+      steered.pilot = null
+      this.ride.yield()
+    }
+    if (steered && !steered.pilot && (!steered.remote || steered.remote.id === id || state.helm![8] < steered.remote.since)) {
+      const [px, pz, turn, pace, steer, doors, off, served, since] = state.helm!
+      if (!steered.remote || Math.hypot(px - steered.x, pz - steered.z) > 15) steered.s = THREE.MathUtils.clamp(state.bus![1], 1, track.length - 2)
+      steered.remote = { x: px, z: pz, yaw: turn, pace, steer, doors: !!doors, off: !!off, served, until: performance.now() + 1500, id, since }
+    }
     if (state.bus) this.trolleys.follow(state.bus[0], state.bus[1], x, z, this.ride.bus === this.trolleys.list[state.bus[0]] && this.ride.aboard > state.bus[2])
     r.offset = Math.min(r.offset + 0.5, late)
     r.jitter += (late - r.offset - r.jitter) * 0.08
@@ -225,6 +238,7 @@ export class Friends {
     r.model?.group.removeFromParent()
     if (r.body) this.world.removeRigidBody(r.body)
     if (r.taken) this.giveBack(r.taken.car, r.taken.home, r.taken.turn)
+    for (const t of this.trolleys.list) if (t.remote?.id === id) this.trolleys.release(t)
     this.remote.delete(id)
     this.note('', `${r.state.name} вышел из игры`)
   }
@@ -312,13 +326,14 @@ export class Friends {
       const place = s.room < 0 ? this.scene : this.indoors
       if (r.label.parent !== place) place.add(r.label)
       const chair = trolley?.chairs[s.bus![6]]
+      const helm = trolley?.remote && s.helm ? trolley.grasp : null
       const sled = s.sled && !r.car && !trolley && s.room < 0 ? r.sled ??= buildSledge() : null
       if (sled) {
         this.scene.add(sled.group)
         sled.group.position.set(x, y, z)
         sled.group.rotation.set(-slope(x, z, Math.sin(yaw) * 0.45, Math.cos(yaw) * 0.45), yaw, 0, 'YXZ')
       } else r.sled?.group.removeFromParent()
-      if (!r.car && !chair && !sled && r.person.group.parent !== place) {
+      if (!r.car && !chair && !helm && !sled && r.person.group.parent !== place) {
         r.person.stand()
         r.person.group.scale.setScalar(1)
         place.add(r.person.group)
@@ -327,6 +342,7 @@ export class Friends {
       r.person.group.visible = here
       r.label.visible = here
       if (r.car) r.person.sit(r.car)
+      else if (helm) r.person.sit(helm)
       else if (chair) r.person.sit({ kind: 'gazelle', near: chair, steer: 0 }, -1)
       else if (sled) r.person.sit({ kind: 'gazelle', near: sled.front, steer: 0, grip: sled.grip })
       else {
