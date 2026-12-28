@@ -10,6 +10,7 @@ import { yardPlace, yardPoint } from './yard'
 import { along, aside, height, SLIDE, slope, within } from './terrain'
 import west from './botanika.json'
 import land from './land.json'
+import { built, felled, lift, loaded, SHELTERS, type Street } from './project'
 import { dkPoint } from './dk'
 import { signTexture } from './buildings'
 
@@ -100,11 +101,6 @@ function foliage(texture: THREE.Texture, sway: number, clean: boolean) {
 
 const UP = new THREE.Vector3(0, 1, 0)
 const TREES = 80
-export const STOPS: [number, number, number, string][] = [
-  [14.5, 183.5, 0.935, 'ДК Химмаш'], [107.7, 110.3, -2.7, 'ДК Химмаш'], [414.1, -1.3, -2.85, 'Бородина'], [519.7, -79.5, 0.38, 'Бородина'], [743.6, -165.4, 0.39, 'Инженерная'],
-  [-133, 361, 2.2, 'Орденоносцев'], [-62.9, 487.1, -1.2, 'Улица Косарева'], [-319.6, 805.6, -2.5, 'Улица Димитрова'], [-426, 795.8, -0.4, 'Улица Димитрова'], [-316.3, 872.8, 2.63, 'Улица Димитрова'],
-  [331.4, 501.1, 0.12, 'Библиотека № 3'], [459.2, 510.5, 2.9, 'Школа № 105'],
-]
 const POST: [number, number, number, string] = [926.9, 375.4, 1.65, 'Улица Академика Губкина']
 
 function limb(from: THREE.Vector3, to: THREE.Vector3, r0: number, r1: number, sides: number) {
@@ -202,7 +198,7 @@ export function switchSignals(time: number) {
 
 export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Ground, renderer: THREE.WebGLRenderer) {
   const spots: Record<string, THREE.Matrix4[]> = { birch: [], poplar: [], aspen: [], spruce: [], bush: [] }
-  const clear = [...SLIDE.map(({ x, z }) => [x, z, 3.7]), [-190, 186, 7], [-182, 188, 7], [-174, 190, 7], [-234, 116, 7], [-226, 118, 7], [-218, 120, 7], [-166, 238, 9], [-210, 172, 9], [-229, 102, 9], [-219, 43, 9], [0, 181, 9], [8, 189, 9], [-9, 174, 8], [112, 104, 6], [-203, 748, 5], [-206, 743.5, 4], [-208.5, 739, 3], ...STOPS.map(([x, z]) => [x, z, 4.5]), ...PARK_CLEAR]
+  const clear = [...built.rings.map((r) => [r.x, r.z, r.r + r.width / 2 + 1.5]), ...SLIDE.map(({ x, z }) => [x, z, 3.7]), [-190, 186, 7], [-182, 188, 7], [-174, 190, 7], [-234, 116, 7], [-226, 118, 7], [-218, 120, 7], [-166, 238, 9], [-210, 172, 9], [-229, 102, 9], [-219, 43, 9], [0, 181, 9], [8, 189, 9], [-9, 174, 8], [112, 104, 6], [-203, 748, 5], [-206, 743.5, 4], [-208.5, 739, 3], ...SHELTERS.map(([x, z]) => [x, z, 4.5]), ...PARK_CLEAR]
   const paths = map.roads.filter((r) => ['footway', 'path', 'steps'].includes(r.kind)).flatMap((r) => r.pts.slice(1).map((b, i) => [r.pts[i][0], r.pts[i][1], b[0], b[1], Math.max(r.width / 2 + 0.6, 1.7)]))
   const taken: [number, number][] = []
   const nearby = new Map<string, number[][]>()
@@ -225,6 +221,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     for (const t of taken) if ((t[0] - x) * (t[0] - x) + (t[1] - z) * (t[1] - z) < room * room * 3.61) return false
     return true
   }
+  for (const r of built.rings) spots.spruce.push(new THREE.Matrix4().compose(new THREE.Vector3(r.x, height(r.x, r.z) + 0.45, r.z), new THREE.Quaternion(), new THREE.Vector3(0.9, 0.9, 0.9)))
   for (const u of [43.2, 45.8, 55.6]) {
     const p = dkPoint(u, 4.6)
     plant('spruce', p.x, p.z, u === 45.8 ? 1.25 : 1.08)
@@ -237,7 +234,10 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     const p = yardPoint(s, o)
     plant('aspen', p.x, p.z, size)
   }
-  for (const [mapX, mapZ, tall] of trees) {
+  const cut = new Set(felled(built))
+  for (const tree of trees) {
+    if (cut.has(tree)) continue
+    const [mapX, mapZ, tall] = tree
     let [x, z] = [mapX, mapZ]
     for (const path of nearby.get(`${Math.floor(mapX / 40)},${Math.floor(mapZ / 40)}`) ?? []) {
       const [ax, az, bx, bz, room] = path
@@ -504,7 +504,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     t.colorSpace = THREE.SRGBColorSpace
     return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55 })
   })
-  for (const [x, z, face, name] of [...STOPS, POST]) {
+  for (const [x, z, face, name] of [...SHELTERS, POST]) {
     const stop = new THREE.Group()
     stop.position.set(x, height(x, z), z)
     stop.rotation.y = face
@@ -600,7 +600,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
       for (let s = 1; s < len - 0.5; s += 2) {
         const x = a[0] + d[0] * s + d[1] * off
         const z = a[1] + d[1] * s - d[0] * off
-        if (!within(x, z, 6) || STOPS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 7.5) || ground.at(x, z) || ground.at(x + d[0], z + d[1]) || ground.at(x - d[0], z - d[1]) || panels.some((m) => Math.hypot(m.elements[12] - x, m.elements[14] - z) < 1.85)) continue
+        if (!within(x, z, 6) || SHELTERS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 7.5) || built.clearings.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r) || ground.at(x, z) || ground.at(x + d[0], z + d[1]) || ground.at(x - d[0], z - d[1]) || panels.some((m) => Math.hypot(m.elements[12] - x, m.elements[14] - z) < 1.85)) continue
         const y = height(x, z)
         const lean = turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), slope(x, z, d[0], d[1])))
         if (r.oneway && Math.sin(x * 0.09 + z * 0.13) > -0.3) spots.bush.push(new THREE.Matrix4().compose(new THREE.Vector3(x + d[1] * 1.1, height(x + d[1] * 1.1, z - d[0] * 1.1) - 0.05, z - d[0] * 1.1), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), random() * 6), new THREE.Vector3(0.7, 0.55 + random() * 0.3, 0.7)))
@@ -657,17 +657,17 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
   scatter(scene, plate, block, spans.wall, true, 220)
   scatter(scene, new THREE.BoxGeometry(2.52, 1.3, 0.4).translate(0, 0.25, 0), block, spans.retaining_wall, true, 220)
 
-  const drive = map.roads.filter((r) => ['primary', 'secondary', 'tertiary', 'residential'].includes(r.kind))
+  const drive = map.roads.filter((r) => ['primary', 'secondary', 'tertiary', 'residential', ...(loaded ? ['unclassified'] : [])].includes(r.kind))
   const beside = (x: number, z: number) => {
     let best = { gap: 1e9, d: [1, 0], width: 7, x, z, name: '' }
-    for (const r of drive) for (let i = 1; i < r.pts.length; i++) {
+    for (const r of drive as Street[]) for (let i = 1; i < r.pts.length; i++) {
       const [a, b] = [r.pts[i - 1], r.pts[i]]
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
       const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
       const t = THREE.MathUtils.clamp((x - a[0]) * d[0] + (z - a[1]) * d[1], 0, len)
       const [px, pz] = [a[0] + d[0] * t, a[1] + d[1] * t]
       const gap = Math.hypot(px - x, pz - z)
-      if (gap < best.gap) best = { gap, d, width: r.width, x: px, z: pz, name: r.name }
+      if (gap < best.gap) best = { gap, d, width: r.widths?.[i] ?? r.width, x: px, z: pz, name: r.name }
     }
     return best
   }
@@ -702,7 +702,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
   const poles: Record<string, THREE.Matrix4[]> = { crossing: [], signal: [] }
   const zebra: THREE.Matrix4[] = []
   const heads: THREE.Matrix4[][] = [[], []]
-  for (const [kind, x, z] of land.points as [string, number, number, string][]) {
+  for (const [kind, x, z, , turn] of land.points as [string, number, number, string, number?][]) {
     if (kind === 'bus_stop' || !within(x, z, 8)) continue
     const road = beside(x, z)
     if (road.gap > 6) continue
@@ -710,11 +710,13 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
       const count = Math.floor(road.width / 0.95)
       for (let i = 0; i < count; i++) {
         const o = (i - (count - 1) / 2) * 0.95
+        const isle = built.crossings.find((c) => Math.hypot(c.x - road.x, c.z - road.z) < 1)?.isle ?? 0
+        if (isle && Math.abs(o) < isle / 2 + 0.2) continue
         const [px, pz] = [road.x - road.d[1] * o, road.z + road.d[0] * o]
-        zebra.push(new THREE.Matrix4().compose(new THREE.Vector3(px, height(px, pz) + 0.022, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(road.d[0], road.d[1])).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -slope(px, pz, road.d[0], road.d[1]))), new THREE.Vector3(1, 1, 1)))
+        zebra.push(new THREE.Matrix4().compose(new THREE.Vector3(px, height(px, pz) + 0.022 + lift(px, pz) * 1.2, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(road.d[0], road.d[1])).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -slope(px, pz, road.d[0], road.d[1]))), new THREE.Vector3(1, 1, 1)))
       }
     }
-    const group = /Грибоедова|Инженерная/.test(road.name) ? 0 : 1
+    const group = turn ?? (/Грибоедова|Инженерная/.test(road.name) ? 0 : 1)
     if (kind !== 'crossing') signals.push({ x: road.x, z: road.z, d: road.d, group })
     for (const side of [-1, 1]) {
       const off = road.width / 2 + 1
@@ -722,7 +724,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
       if (ground.at(px, pz) & 5) continue
       const list = poles[kind === 'crossing' ? 'crossing' : 'signal']
       if (list.some((m) => Math.hypot(m.elements[12] - px, m.elements[14] - pz) < 5)) continue
-      list.push(new THREE.Matrix4().compose(new THREE.Vector3(px, height(px, pz), pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(road.d[0] * side, road.d[1] * side)), new THREE.Vector3(1, 1, 1)))
+      list.push(new THREE.Matrix4().compose(new THREE.Vector3(px, height(px, pz) + lift(px, pz), pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(road.d[0] * side, road.d[1] * side)), new THREE.Vector3(1, 1, 1)))
       if (kind !== 'crossing') heads[group].push(list.at(-1)!)
       world.createCollider(RAPIER.ColliderDesc.cylinder(1.5, 0.08).setTranslation(px, height(px, pz) + 1.5, pz))
     }
@@ -792,7 +794,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
     for (let s = 13; s < len - 8; s += 74) {
       const [x, z] = [a[0] + d[0] * s - d[1] * (r.width / 2 + 1.1), a[1] + d[1] * s + d[0] * (r.width / 2 + 1.1)]
-      if (!within(x, z, 8) || ground.at(x, z) & 5 || STOPS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 8) || lamps.some((m) => Math.hypot(m.elements[12] - x, m.elements[14] - z) < 3)) continue
+      if (!within(x, z, 8) || ground.at(x, z) & 5 || SHELTERS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 8) || lamps.some((m) => Math.hypot(m.elements[12] - x, m.elements[14] - z) < 3)) continue
       signs[turnOf++ % 3][1].push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-d[0], -d[1])), new THREE.Vector3(1, 1, 1)))
       world.createCollider(RAPIER.ColliderDesc.cylinder(1.5, 0.06).setTranslation(x, height(x, z) + 1.5, z))
     }

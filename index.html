@@ -82,20 +82,79 @@ kbd{font:inherit;font-weight:700;color:#ffc089}
 #settings button{font-size:16px;padding:9px 13px;background:#160b14cc;color:#ffd0a0;border-color:#ffd0a066}
 #settings button[aria-pressed=true]{background:#ff7a45;border-color:#ff7a45;color:#210d0a}
 #settings button:disabled{cursor:default}
+#city{position:fixed;inset:0;display:grid;grid-template:auto 1fr/1fr 424px;background:#160b14;z-index:2;font-size:17px;line-height:1.4}
+#city[hidden]{display:none}
+#city button,#city select,#city input[type=text]{font-size:16px;padding:8px 13px;width:auto}
+#city select{font-family:inherit;color:inherit;background:#160b14;border:1px solid #ffd0a066;border-radius:4px;max-width:260px}
+#city .ghost,#city header button{background:#160b14;color:#ffd0a0;border-color:#ffd0a066;font-weight:600}
+#city button[aria-pressed=true]{background:#ff7a45;border-color:#ff7a45;color:#210d0a;font-weight:800}
+#city button:disabled{cursor:default}
+#city header{grid-column:1/3;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid #ffd0a033}
+#city header h2{font-family:"Russo One",sans-serif;font-weight:400;font-size:22px;color:#ffc98a;margin-right:6px}
+#city #city-name{width:220px}
+#city .seg{display:flex}
+#city .seg button{border-radius:0;margin-left:-1px}
+#city .seg button:first-child{border-radius:4px 0 0 4px}
+#city .seg button:last-child{border-radius:0 4px 4px 0}
+#city-close{margin-left:auto}
+#city main{position:relative;min-width:0;min-height:0}
+#sheet{width:100%;height:100%;touch-action:none}
+#zoom{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:6px}
+#city aside{display:flex;flex-direction:column;min-height:0;border-left:1px solid #ffd0a033}
+#side{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+#side>*{flex-shrink:0}
+#side h2,#side h3{font-family:"Russo One",sans-serif;font-weight:400;color:#ffc98a;font-size:22px;line-height:1.2}
+#side h3{font-size:18px}
+#side>button{align-self:flex-start}
+#side .quiet{opacity:.75;font-size:15px}
+#side .warn{background:#ffb04a;color:#210d0a;padding:9px 12px;border-radius:4px}
+#side table{border-collapse:collapse;width:100%;font-size:16px;font-variant-numeric:tabular-nums}
+#side th{font-weight:400;opacity:.7;font-size:14px}
+#side td,#side th{text-align:right;padding:5px 0 5px 8px;border-bottom:1px solid #ffd0a022}
+#side td:first-child{text-align:left;padding-left:0}
+#side .good{color:#8fe08a;font-weight:700}
+#side .bad{color:#ff9d7a;font-weight:700}
+#side .switch{display:flex;gap:11px;align-items:flex-start;cursor:pointer}
+#side .switch.off{opacity:.55;cursor:default}
+#side .switch input{width:20px;height:20px;margin-top:2px;accent-color:#ff7a45;flex-shrink:0}
+#side .switch b,#side .switch small{display:block}
+#side .switch small{font-size:14px;opacity:.8}
+#side .field{display:flex;align-items:center;gap:12px}
+#side .field span{flex:0 0 116px}
+#side input[type=range]{flex:1;min-width:0;padding:0;accent-color:#ff7a45}
+#side .row{display:flex;flex-wrap:wrap;gap:8px}
+#side .tips{display:flex;flex-direction:column;gap:10px;border-top:1px solid #ffd0a033;padding-top:14px}
+#side article{background:#2a1826;border-radius:4px;padding:11px 13px;display:flex;flex-direction:column;gap:6px}
+#side figure canvas{width:100%;border-radius:4px;display:block}
+#side figcaption{font-size:14px;opacity:.8;margin-top:4px}
+#side details p{margin-top:8px;font-size:15px;opacity:.85}
+#side summary{cursor:pointer;color:#ffc089}
+#build{padding:14px 18px;border-top:1px solid #ffd0a033}
+#city #go-build{width:100%;font-size:19px;padding:12px}
+#city-note{font-size:14px;min-height:20px;margin-top:6px;opacity:.85;overflow-wrap:anywhere;user-select:text}
+#friends .city,#compare{font-size:15px;padding:7px 12px;background:#160b14cc;color:#ffd0a0;border-color:#ffd0a066}
+#start .city{background:#160b14cc;color:#ffd0a0;border-color:#ffd0a066;font-size:17px;padding:11px 16px}
+#hud.on #friends button{pointer-events:auto}
 </style>
 </head>
 <body>
-<div id="hud"><canvas id="map" width="420" height="420"></canvas><div id="speed"></div><div id="tip"></div><div id="say" role="status"></div><div id="quest"><b></b><div id="goal"></div><div id="clock"></div><small>X: отложить дело</small></div><div id="money"></div><div id="friends"><button type="button" class="invite">Позвать друзей · I</button><div id="status"></div><div id="players"></div><div id="go" hidden>P: к другу · Enter: написать</div></div><div id="log" role="log"></div><div id="talk"></div><canvas id="atlas" width="1500" height="1500"></canvas><div id="fps"></div><button type="button" id="gear">Настройки · O</button><div id="credit">© участники OpenStreetMap · рельеф: Mapzen Terrain Tiles (SRTM) · деревья: Meta, WRI (CC BY 4.0) · фото башни: ildaaro (CC BY-SA 3.0) · рельеф ДК: Vyacheslav Bukharov (CC BY-SA 4.0) · люди: Microsoft Rocketbox · погода: Open-Meteo (CC BY 4.0) · текстуры: Poly Haven · звуки: Freesound, CC0 (nomerodin1, temawas, am7, kyles, YannSauvin, loganzsound, dunebuggy, Kinoton, Eoghan_HS, SpliceSound) · шаги по снегу и двери домов: OpenGameArt (CC0)</div></div>
+<div id="hud"><canvas id="map" width="420" height="420"></canvas><div id="speed"></div><div id="tip"></div><div id="say" role="status"></div><div id="quest"><b></b><div id="goal"></div><div id="clock"></div><small>X: отложить дело</small></div><div id="money"></div><div id="friends"><button type="button" class="invite">Позвать друзей · I</button><button type="button" class="city">Перестроить район · B</button><button type="button" id="compare" hidden></button><div id="status"></div><div id="players"></div><div id="go" hidden>P: к другу · Enter: написать</div></div><div id="log" role="log"></div><div id="talk"></div><canvas id="atlas" width="1500" height="1500"></canvas><div id="fps"></div><button type="button" id="gear">Настройки · O</button><div id="credit">© участники OpenStreetMap · рельеф: Mapzen Terrain Tiles (SRTM) · деревья: Meta, WRI (CC BY 4.0) · фото башни: ildaaro (CC BY-SA 3.0) · рельеф ДК: Vyacheslav Bukharov (CC BY-SA 4.0) · люди: Microsoft Rocketbox · погода: Open-Meteo (CC BY 4.0) · текстуры: Poly Haven · звуки: Freesound, CC0 (nomerodin1, temawas, am7, kyles, YannSauvin, loganzsound, dunebuggy, Kinoton, Eoghan_HS, SpliceSound) · шаги по снегу и двери домов: OpenGameArt (CC0)</div></div>
 <div id="fade"></div>
 <input id="chat" maxlength="120" placeholder="Написать друзьям, Enter отправит" aria-label="Сообщение друзьям" autocomplete="off">
 <img id="cover" src="/start.webp" alt="" fetchpriority="high">
 <div id="start">
 <h1>Химмаш</h1>
 <div id="load"><div id="stage" role="status">Скачиваю район</div><div id="bar" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100"><i></i></div><div id="bytes">&nbsp;</div></div>
-<form><input id="name" maxlength="18" placeholder="Твоё имя" aria-label="Твоё имя"><button disabled>Загружаю район</button><button type="button" class="invite" disabled>Позвать друзей</button><button type="button" id="setup" disabled>Настройки</button></form>
+<form><input id="name" maxlength="18" placeholder="Твоё имя" aria-label="Твоё имя"><button disabled>Загружаю район</button><button type="button" class="invite" disabled>Позвать друзей</button><button type="button" class="city" disabled>Перестроить район</button><button type="button" id="setup" disabled>Настройки</button></form>
 <div id="lobby"><span id="net"></span><span id="invited"></span></div>
-<p id="keys"><kbd>WASD</kbd> движение, <kbd>мышь</kbd> камера, <kbd>Shift</kbd> бег, <kbd>Пробел</kbd> прыжок или ручник, <kbd>F</kbd> сесть за руль машины или троллейбуса и выйти, <kbd>H</kbd> сигнал, <kbd>V</kbd> вид из кабины трамвая, <kbd>T</kbd> радио, <kbd>E</kbd> войти, заплатить или сделать, <kbd>R</kbd> поставить машину на колёса, а троллейбус на линию, <kbd>M</kbd> карта района и такси, <kbd>N</kbd> звук, <kbd>G</kbd> качество графики, <kbd>O</kbd> настройки, время суток и погода, <kbd>Enter</kbd> написать друзьям, <kbd>I</kbd> позвать друзей, <kbd>P</kbd> перенестись к другу</p>
+<p id="keys"><kbd>WASD</kbd> движение, <kbd>мышь</kbd> камера, <kbd>Shift</kbd> бег, <kbd>Пробел</kbd> прыжок или ручник, <kbd>F</kbd> сесть за руль машины или троллейбуса и выйти, <kbd>H</kbd> сигнал, <kbd>V</kbd> вид из кабины трамвая, <kbd>T</kbd> радио, <kbd>B</kbd> перестроить район, <kbd>E</kbd> войти, заплатить или сделать, <kbd>R</kbd> поставить машину на колёса, а троллейбус на линию, <kbd>M</kbd> карта района и такси, <kbd>N</kbd> звук, <kbd>G</kbd> качество графики, <kbd>O</kbd> настройки, время суток и погода, <kbd>Enter</kbd> написать друзьям, <kbd>I</kbd> позвать друзей, <kbd>P</kbd> перенестись к другу</p>
 </div>
+<section id="city" aria-labelledby="city-title" hidden>
+<header><h2 id="city-title">План района</h2><select id="city-list" aria-label="Проект"></select><input type="text" id="city-name" maxlength="40" aria-label="Название проекта" autocomplete="off"><button type="button" id="city-undo">Отменить</button><button type="button" id="city-share">Ссылка</button><button type="button" id="city-drop">Удалить</button>
+<div class="seg" role="group" aria-label="Что показать"><button type="button" id="city-now">Как сейчас</button><button type="button" id="city-mine">Мой проект</button></div><button type="button" id="city-flow">Потоки машин</button><button type="button" id="city-close">Закрыть · Esc</button></header>
+<main><canvas id="sheet"></canvas><div id="zoom"><button type="button" id="city-in" aria-label="Приблизить">+</button><button type="button" id="city-out" aria-label="Отдалить">−</button></div></main>
+<aside><div id="side"></div><div id="build"><button type="button" id="go-build"></button><div id="city-note" role="status"></div></div></aside>
+</section>
 <dialog id="settings" aria-labelledby="settings-title">
 <h2 id="settings-title">Настройки</h2>
 <p>Екатеринбург, <span id="local"></span></p>

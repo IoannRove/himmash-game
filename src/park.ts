@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import RAPIER from '@dimforge/rapier3d-compat'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { LOOK } from './looks'
-import land from './land.json'
+import { ACROSS } from './across'
 import map from './map.json'
 import { lamps } from './lamps'
 import { photo } from './facade'
@@ -67,18 +67,6 @@ const TRAILS = [
   [[311.9, -731.5], [303, -743], [292.6, -753.1]],
   [[321.5, -489.8], [300, -491.4], [280.4, -492.5]],
 ] as number[][][]
-const ACROSS = [
-  [[470.5, -804.6], [500, -789], [530.95, -779.53]],
-  [[510.66, -744.54], [516.54, -751.64], [530.95, -779.53]],
-  [[528.49, -716.23], [536.41, -720.87], [553, -731], [569.15, -741.49]],
-  [[607.6, -731], [594, -729.6], [578.81, -730.37]],
-  [[586.76, -636.53], [609.2, -653.7]],
-  [[634.5, -671.2], [609.2, -653.7]],
-  [[662.52, -524.6], [683.1, -541.7]],
-  [[707.8, -558], [683.1, -541.7]],
-  [[767.72, -369.16], [781, -372], [794.3, -375]],
-  [[848, -334], [816.14, -322.28]],
-]
 const GATES: [number, number, number, number][] = [[306, -739.2, -0.61, -0.79], [374.6, -595.4, -1, 0.04], [316, -490.2, -1, -0.07]]
 for (const pts of ACROSS) for (const [i, b] of pts.slice(1).entries()) for (const road of map.roads.filter((r) => r.name === 'Инженерная улица')) for (const [k, d] of road.pts.slice(1).entries()) {
   const [a, c] = [pts[i], road.pts[k]]
@@ -87,7 +75,6 @@ for (const pts of ACROSS) for (const [i, b] of pts.slice(1).entries()) for (cons
   const [t, q] = [((c[0] - a[0]) * vz - (c[1] - a[1]) * vx) / turned, ((c[0] - a[0]) * uz - (c[1] - a[1]) * ux) / turned]
   if (t < 0 || t >= 1 || q < 0 || q >= 1) continue
   const [x, z, long] = [a[0] + ux * t, a[1] + uz * t, Math.hypot(ux, uz)]
-  land.points.push(['crossing', x, z, ''])
   GATES.push([x + (ux / long) * 6.6, z + (uz / long) * 6.6, ux / long, uz / long])
 }
 TRAILS.push(...ACROSS)

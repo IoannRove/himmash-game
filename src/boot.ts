@@ -51,7 +51,7 @@ draw()
 open().then(() => {
   document.body.classList.add('ready')
   for (const button of document.querySelectorAll<HTMLButtonElement>('#start button')) button.disabled = false
-  $('form button').textContent = 'Выйти во двор'
+  $('form button').textContent = sessionStorage.getItem('himmash-walk') ? 'Выйти на улицу' : 'Выйти во двор'
 }, (error) => {
   console.error(error)
   document.body.classList.add('failed')

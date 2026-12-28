@@ -1,3 +1,4 @@
+import './project'
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
@@ -35,7 +36,7 @@ import west from './botanika.json'
 import { createBuildings } from './buildings'
 import { createTowers } from './towers'
 import { createDk, BASE, dkPoint, DK_ID } from './dk'
-import { STOPS as SHELTERS, createProps, wind } from './props'
+import { createProps, wind } from './props'
 import { CABINS, Car, CarKind, herd } from './car'
 import { Person } from './person'
 import { Crowd, Traffic } from './life'
@@ -51,6 +52,9 @@ import { createSettings } from './settings'
 import { createFacades } from './facade'
 import { lampMaps, lightDistrict } from './lamps'
 import { addShopfronts } from './shops'
+import { SHELTERS } from './project'
+import { createEditor } from './editor'
+import { createStreet } from './street'
 import { createYard, yardPoint } from './yard'
 import { stage } from './boot'
 import { hangWires, track, Trolleys } from './trolley'
@@ -131,6 +135,7 @@ await upload('Строю завод')
 await createFactory(scene, world)
 await upload('Расставляю фонари и остановки')
 createProps(scene, world, ground, renderer)
+createStreet(scene, world)
 await upload('Чищу дворы')
 createYards(scene, world, ground)
 createCourtyards(scene, world, ground)
@@ -342,15 +347,17 @@ gathering.push(...SHELTERS.flatMap(([x, z, face], i) => [[-1.3, 0.5], [0.6, 1.2]
   return new THREE.Vector3(px, height(px, pz) + 0.05, pz)
 })))
 await stage('Зову соседей')
-const traffic = new Traffic(scene, world, 30)
+const spawn = dkPoint(29, 21.5)
+const walk: number[] | null = JSON.parse(sessionStorage.getItem('himmash-walk') ?? 'null')
+const start = walk ? new THREE.Vector3(walk[0], 0, walk[1]) : spawn
+const traffic = new Traffic(scene, world, 44, start)
 const trolleys = new Trolleys(scene, world)
 hangWires(scene)
 layRails(scene, world)
 const crowd = new Crowd(scene, world, ground.at, 56, gathering)
 
 const hero = new Person(0, scene)
-const spawn = dkPoint(29, 21.5)
-const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, 0.92, spawn.z))
+const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x, walk ? height(start.x, start.z) + 1.1 : 0.92, start.z))
 const capsule = world.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.3), body)
 const walker = world.createCharacterController(0.03)
 walker.enableAutostep(0.36, 0.2, false)
@@ -388,7 +395,7 @@ let taken: number[] | null = null
 let driving: Car | null = null
 let sound: Sound | null = null
 let playing = false
-let yaw = 0.58 + Math.PI
+let yaw = walk?.[2] ?? 0.58 + Math.PI
 let pitch = 0.1
 let facing = yaw
 let fall = 0
@@ -530,6 +537,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyE') reachable()?.run()
   if (e.code === 'KeyN') settings.sound()
+  if (e.code === 'KeyB') editor.show()
   if (e.code === 'KeyM' || (e.code === 'Escape' && atlas.canvas.classList.contains('on'))) atlas.canvas.classList.toggle('on')
   const stop = STOPS[(Number(e.code.replace('Digit', '')) + 9) % 10]
   if (stop && atlas.canvas.classList.contains('on')) {
@@ -577,6 +585,7 @@ $('form').addEventListener('submit', (e) => {
   localStorage.setItem('himmash-name', nameInput.value)
   nameInput.blur()
   playing = true
+  sessionStorage.removeItem('himmash-walk')
   mine.body!.wakeUp()
   sound = new Sound(world)
   sound.muted = settings.muted
@@ -627,6 +636,24 @@ const sketch = (g: CanvasRenderingContext2D, thin: number) => {
     g.stroke(path)
   }
 }
+const editor = createEditor({
+  me: () => (room ? { x: room.door[0], z: room.door[1], yaw: room.face } : { x: place().x, z: place().z, yaw }),
+  walk: (x, z, turn) => {
+    if (quests.busy()) return say('Сначала закончи дело или отложи его клавишей X.')
+    if (room) return say('Сначала выйди на улицу.')
+    if (ride.bus) return say('Сначала выйди из троллейбуса.')
+    if (trams.on) return say('Сначала выйди из трамвая.')
+    if (sledge.on) return say('Сначала слезь со снегоката.')
+    if (fun.on) return say('Сначала встань: клавиша F.')
+    if (driving) driving.activate(world, x, z, turn)
+    else body.setTranslation({ x, y: height(x, z) + 1.1, z }, true)
+    yaw = turn
+    pitch = 0.12
+  },
+  rebuild: (plan) => friends.rebuild(plan),
+  host: () => friends.host,
+  toggle: () => keys.clear(),
+})
 
 const STEP = 1 / 60
 const obstacles: THREE.Vector3[] = []
@@ -670,7 +697,7 @@ function step(dt: number) {
     for (const car of cars) obstacles.push(car.group.position)
     for (const { person } of crowd.people) obstacles.push(person.group.position)
     for (const r of friends.remote.values()) if (!r.state.bus && !r.state.tram) obstacles.push(r.car ? r.car.group.position : r.person.group.position)
-    traffic.update(dt, obstacles, performance.now() / 1000, [...trolleys.spots, ...trams.spots])
+    traffic.update(dt, obstacles, performance.now() / 1000, [...trolleys.spots, ...trams.spots], driving || ride.bus || trams.on ? crowd.people.map((c) => c.person.group.position) : [at, ...crowd.people.map((c) => c.person.group.position)])
     if (ride.helm) ride.bus!.pilot = { gas: forward, turn: -right, brake: pressed('Space') }
     const course = ride.bus?.group.rotation.y ?? 0
     trolleys.update(dt, obstacles.filter((o) => o === at || !cars.some((car) => car.group.position === o)), [...traffic.cars, ...cars.filter((car) => car !== driving).map((car) => ({ car }))], performance.now() / 1000, ride.bus)
@@ -907,7 +934,7 @@ function frame(now: number) {
     since = now
   }
 
-  composer.render()
+  if (!editor.open) composer.render()
 
   tick++
   if (tick % 6 === 0) {

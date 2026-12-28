@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import route from './trolley.json'
+import { built, busLane, lift, loaded } from './project'
 import { height } from './terrain'
 import { posts, signals, isRed } from './props'
 import { Person } from './person'
@@ -15,7 +16,11 @@ export const track = (() => {
     const [a, b] = [route.line[i], route.line[i + 1]]
     const len = Math.hypot(b[0] - a[0], b[1] - a[1])
     const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
-    for (let s = raw.length ? raw[raw.length - 1][2] : 0; s < len; s += 1) raw.push([a[0] + d[0] * s - d[1] * lane, a[1] + d[1] * s + d[0] * lane, s + 1 - len])
+    for (let s = raw.length ? raw[raw.length - 1][2] : 0; s < len; s += 1) {
+      const [x, z] = [a[0] + d[0] * s, a[1] + d[1] * s]
+      const off = loaded ? busLane(x, z, d[0], d[1], lane) : lane
+      raw.push([x - d[1] * off, z + d[0] * off, s + 1 - len])
+    }
   })
   let line = raw.map(([x, z]) => [x, z])
   for (let pass = 0; pass < 2; pass++) line = line.map((_, i) => {
@@ -291,6 +296,11 @@ export class Trolleys {
       const along = (x - nose[0]) * fx + (z - nose[1]) * fz
       if (along > 0 && along < 26 && Math.abs((x - nose[0]) * fz - (z - nose[1]) * fx) < 5 && Math.abs(d[0] * fx + d[1] * fz) > 0.8) target = Math.min(target, Math.max(0, (along - 3) * 0.6))
     }
+    for (const o of built.strips) {
+      const along = (o.x - nose[0]) * fx + (o.z - nose[1]) * fz
+      if (o.kind !== 'bulb' && along > -o.flat - 10 && along < 34 + o.flat && Math.abs((o.x - nose[0]) * fz - (o.z - nose[1]) * fx) < 8) target = Math.min(target, Math.sqrt(25 + Math.max(0, along - o.flat - 3) * 5))
+    }
+    for (const r of built.rings) target = Math.min(target, Math.sqrt(30 + Math.max(0, Math.hypot(r.x - nose[0], r.z - nose[1]) - r.r - 4) * 5))
     t.stuck = target < 0.3 && t.wait <= 0 ? t.stuck + dt : t.stuck > 7 && t.stuck < 11 ? t.stuck + dt : 0
     t.ziu.brake(target < t.pace - 0.2 || t.pace < 0.2)
     const before = t.pace
@@ -320,7 +330,7 @@ export class Trolleys {
       else this.follows(t, dt, obstacles, traffic, red, boarded)
       const { yaw } = t
       const [[ax, az], [bx, bz]] = [ZIU.front, ZIU.rear].map((far) => [t.x + Math.sin(yaw) * far, t.z + Math.cos(yaw) * far])
-      const [ay, by] = [height(ax, az), height(bx, bz)]
+      const [ay, by] = [height(ax, az) + lift(ax, az), height(bx, bz) + lift(bx, bz)]
       const base = Math.hypot(ax - bx, az - bz) || 1
       const k = -ZIU.rear / (ZIU.front - ZIU.rear)
       const [cx, cz] = [Math.cos(yaw), -Math.sin(yaw)]

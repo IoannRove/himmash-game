@@ -5,23 +5,35 @@ import west from './botanika.json'
 import { along, HALF, height, MID, SLIDE, WATER, within } from './terrain'
 import { Car, CarKind, SPECS } from './car'
 import { Person } from './person'
-import { isRed, signals, STOPS } from './props'
+import { isRed, signals } from './props'
+import { simulate } from './flows'
+import { built, carLanes, lift, SHELTERS, steer, type Street } from './project'
 
-type Edge = { a: number[]; b: number[]; len: number; lane: number; pace: number; next: Edge[] }
+type Edge = {
+  a: number[]; b: number[]; len: number; pace: number; next: Edge[]; ring: boolean; west: boolean
+  /** Offsets of the car lanes from the centre line, metres */
+  lanes: number[]
+  /** Cars per hour in the morning peak */
+  flow: number
+}
+type Driver = { car: Car; riders: Person[]; edge: Edge; s: number; pace: number; body: RAPIER.RigidBody; yaw: number; wait: number; swerve: number; slot: number; polite: number }
+
+const PACE: Record<string, number> = { primary: 11.5, secondary: 10.5, tertiary: 8.5 }
 
 function network(kinds: string[], both: boolean) {
   const starts = new Map<string, Edge[]>()
   const edges: Edge[] = []
   const street = [[-586.87, 715.22], ...west.street.filter((_, i, all) => i % 4 === 0 || i === all.length - 1)]
   const beyond = both ? [] : [{ kind: 'west', width: 21, oneway: false, pts: street }, { kind: 'west', width: 34, oneway: false, pts: [street.at(-1)!, ...west.avenue.filter((_, i) => i % 4 === 3)] }]
-  for (const r of [...map.roads, ...beyond]) {
+  for (const r of [...map.roads, ...beyond] as Street[]) {
     if (!kinds.includes(r.kind) && r.kind !== 'west') continue
     for (let i = 1; i < r.pts.length; i++) {
       const pairs = r.oneway && !both ? [[r.pts[i - 1], r.pts[i]]] : [[r.pts[i - 1], r.pts[i]], [r.pts[i], r.pts[i - 1]]]
       for (const [a, b] of pairs) {
         const len = Math.hypot(b[0] - a[0], b[1] - a[1])
         if (len < 0.1 || (r.kind !== 'west' && (!within(a[0], a[1], 8) || !within(b[0], b[1], 8)))) continue
-        const e: Edge = { a, b, len, lane: both ? 0.5 : r.oneway ? 0 : r.width * 0.25, pace: r.kind === 'west' ? 13 : r.kind === 'secondary' ? 10.5 : r.kind === 'tertiary' ? 8.5 : 6.5, next: [] }
+        const pace = r.kind === 'west' ? 13 : r.ring ? 6 : (PACE[r.kind] ?? 6.5) - (r.lane ? Math.max(0, 3.6 - r.lane) * 2.5 : 0)
+        const e: Edge = { a, b, len, lanes: both ? [0.5] : carLanes(r).cars, pace, next: [], ring: !!r.ring, west: r.kind === 'west', flow: 0 }
         edges.push(e)
         starts.set(a.join(), [...(starts.get(a.join()) ?? []), e])
       }
@@ -32,17 +44,27 @@ function network(kinds: string[], both: boolean) {
 }
 
 const PAINTS = [0xb8bcc0, 0x20242a, 0x8c1d18, 0xe8e6e0, 0x24425e, 0x57615a, 0x7d7466, 0x3f4a55]
+const REACH = 420
 
 export class Traffic {
-  cars: { car: Car; riders: Person[]; edge: Edge; s: number; pace: number; body: RAPIER.RigidBody; yaw: number; wait: number; swerve: number }[] = []
-  private edges = network(['secondary', 'tertiary', 'residential'], false)
+  cars: Driver[] = []
+  private spare: Driver[] = []
+  private edges = network(['primary', 'secondary', 'tertiary', 'residential', 'unclassified'], false)
+  private odds = new Map<Edge, number[]>()
+  private want = 0
+  private clock = 0
 
-  constructor(scene: THREE.Scene, private world: RAPIER.World, count: number) {
-    const main = this.edges.filter((e) => e.pace > 8 && within(e.a[0], e.a[1]))
+  constructor(scene: THREE.Scene, private world: RAPIER.World, count: number, at: THREE.Vector3) {
+    const model = simulate(built)
+    const key = (e: Edge) => `${e.a.join()}|${e.b.join()}`
+    const flows = new Map(model.links.flatMap((l) => l.keys.map((k) => [k, l.flow] as const)))
+    for (const e of this.edges) e.flow = flows.get(key(e)) ?? 0
+    const mouth = Math.max(...this.edges.filter((e) => [e.a, e.b].some((p) => p[0] === -586.87 && p[1] === 715.22)).map((e) => e.flow))
+    for (const e of this.edges) if (e.west) e.flow = mouth
+    for (const e of this.edges) this.odds.set(e, e.next.map((n) => model.turns.get(key(e))?.get(key(n)) ?? n.flow * 0.02))
+    this.census(at)
     for (let i = 0; i < count; i++) {
       const kind: CarKind = (['sedan', 'vesta', 'logan', 'solaris', 'nine', 'jolion', 'suv', 'sedan', 'gazelle', 'vesta'] as const)[i % 10]
-      const pool = i % 4 ? main : this.edges
-      const edge = pool[Math.floor((i / count) * pool.length)]
       const car = new Car(kind, PAINTS[i % PAINTS.length], scene)
       const s = SPECS[kind]
       const riders = [1, -1].slice(0, i % 3 ? 1 : 2).map((side) => {
@@ -50,15 +72,58 @@ export class Traffic {
         rider.sit(car, side)
         return rider
       })
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(edge.a[0], 0.8, edge.a[1]))
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -80, 0))
       world.createCollider(RAPIER.ColliderDesc.cuboid(s.width / 2, 0.55, s.length / 2), body)
-      this.cars.push({ car, riders, edge, s: Math.random() * edge.len, pace: 0, body, yaw: Math.atan2(edge.b[0] - edge.a[0], edge.b[1] - edge.a[1]), wait: 0, swerve: 0 })
+      const t: Driver = { car, riders, edge: this.edges[0], s: 0, pace: 0, body, yaw: 0, wait: 0, swerve: 0, slot: i, polite: 0 }
+      car.group.position.set(0, -80, 0)
+      if (this.cars.length < this.want && this.enter(t, at, 0, REACH, [])) this.cars.push(t)
+      else this.rest(t)
     }
   }
 
-  update(dt: number, obstacles: THREE.Vector3[], time: number, buses: THREE.Vector3[]) {
+  private census(at: THREE.Vector3) {
+    this.want = this.edges.reduce((sum, e) => sum + (Math.hypot((e.a[0] + e.b[0]) / 2 - at.x, (e.a[1] + e.b[1]) / 2 - at.z) < REACH ? (e.flow * e.len) / e.pace / 3600 : 0), 0)
+  }
+
+  private rest(t: Driver) {
+    t.car.group.position.set(0, -80, 0)
+    t.car.group.visible = false
+    t.body.setTranslation({ x: 0, y: -80, z: 0 }, false)
+    this.spare.push(t)
+  }
+
+  private enter(t: Driver, at: THREE.Vector3, near: number, far: number, buses: THREE.Vector3[]) {
+    const open = this.edges.filter((e) => {
+      const gap = Math.hypot((e.a[0] + e.b[0]) / 2 - at.x, (e.a[1] + e.b[1]) / 2 - at.z)
+      return gap > near && gap < far && !e.ring
+    })
+    let dice = Math.random() * open.reduce((sum, e) => sum + (e.flow + 5) * e.len, 0)
+    const edge = open.find((e) => (dice -= (e.flow + 5) * e.len) <= 0)
+    if (!edge) return false
+    const s = Math.random() * edge.len
+    const d = [(edge.b[0] - edge.a[0]) / edge.len, (edge.b[1] - edge.a[1]) / edge.len]
+    const lane = edge.lanes[t.slot % edge.lanes.length]
+    const [x, z] = [edge.a[0] + d[0] * s - d[1] * lane, edge.a[1] + d[1] * s + d[0] * lane]
+    if (this.cars.some((o) => o !== t && Math.hypot(o.car.group.position.x - x, o.car.group.position.z - z) < 11) || buses.some((b) => Math.hypot(b.x - x, b.z - z) < 18)) return false
+    Object.assign(t, { edge, s, pace: edge.pace * 0.7, yaw: Math.atan2(d[0], d[1]), wait: 0, swerve: 0, polite: 0 })
+    t.car.group.position.set(x, height(x, z), z)
+    return true
+  }
+
+  update(dt: number, obstacles: THREE.Vector3[], time: number, buses: THREE.Vector3[], walkers: THREE.Vector3[]) {
+    const hero = obstacles[0]
+    this.clock += dt
+    if (this.clock > 0.5) {
+      this.clock = 0
+      this.census(hero)
+      if (this.cars.length < this.want && this.spare.length && this.enter(this.spare[0], hero, 210, REACH - 30, buses)) this.cars.push(this.spare.shift()!)
+    }
     const red = signals.filter((s) => isRed(s.group, time))
-    for (const t of this.cars) {
+    const gates = built.crossings.filter((c) => Math.hypot(c.x - hero.x, c.z - hero.z) < 150 && walkers.some((w) => {
+      const [dx, dz] = [w.x - c.x, w.z - c.z]
+      return Math.abs(dx * c.d[0] + dz * c.d[1]) < 2.4 && Math.abs(dz * c.d[0] - dx * c.d[1]) < c.width / 2 + (c.raised ? 1 : 0.4)
+    }))
+    for (const t of [...this.cars]) {
       const p = t.car.group.position
       const fx = Math.sin(t.yaw)
       const fz = Math.cos(t.yaw)
@@ -71,7 +136,7 @@ export class Traffic {
       }
       if (t.wait < 3.5) for (const o of obstacles) ahead(o.x, o.z, 15)
       const held = target < 0.4
-      if (held && t.wait < 1.6 && t.wait + dt >= 1.6) dispatchEvent(new CustomEvent('horn', { detail: Math.hypot(p.x - obstacles[0].x, p.z - obstacles[0].z) }))
+      if (held && t.wait < 1.6 && t.wait + dt >= 1.6) dispatchEvent(new CustomEvent('horn', { detail: Math.hypot(p.x - hero.x, p.z - hero.z) }))
       t.wait = held ? t.wait + dt : t.wait > 3.5 ? (t.wait + dt > 9 ? 0 : t.wait + dt) : 0
       t.swerve += ((t.wait > 3.5 ? 2.3 : 0) - t.swerve) * Math.min(1, dt * 1.4)
       if (t.wait > 3.5) target = Math.min(target, 2.6)
@@ -81,33 +146,72 @@ export class Traffic {
         const along = (x - p.x) * fx + (z - p.z) * fz
         if (along > 5 && along < 26 && Math.abs((x - p.x) * fz - (z - p.z) * fx) < 5 && Math.abs(d[0] * fx + d[1] * fz) > 0.8) target = Math.min(target, Math.max(0, (along - 8) * 0.7))
       }
+      let polite = false
+      for (const c of gates) {
+        const along = (c.x - p.x) * fx + (c.z - p.z) * fz
+        if (along < 4.5 || along > 24 || Math.abs((c.x - p.x) * fz - (c.z - p.z) * fx) > c.width / 2 + 1 || Math.abs(c.d[0] * fx + c.d[1] * fz) < 0.8) continue
+        polite = true
+        if (t.polite < 14) target = Math.min(target, Math.max(0, (along - 6) * 0.7))
+      }
+      t.polite = polite ? t.polite + dt : 0
+      for (const o of built.strips) {
+        const along = (o.x - p.x) * fx + (o.z - p.z) * fz
+        if (along < -o.flat || along > 34 + o.flat || Math.abs((o.x - p.x) * fz - (o.z - p.z) * fx) > 8) continue
+        const slow = o.kind === 'bulb' ? 8.2 : 5.6
+        target = Math.min(target, Math.sqrt(slow * slow + Math.max(0, along - o.flat - 3) * 5))
+      }
+      if (!t.edge.ring) for (const r of built.rings) {
+        if (Math.hypot(r.x - p.x, r.z - p.z) > r.r + 26) continue
+        for (const [x, z] of r.arms) {
+          const along = (x - p.x) * fx + (z - p.z) * fz
+          if (along < 1.5 || along > 22 || Math.abs((x - p.x) * fz - (z - p.z) * fx) > 5 || Math.hypot(r.x - p.x, r.z - p.z) < r.r) continue
+          target = Math.min(target, Math.sqrt(16 + along * 4))
+          const gate = Math.atan2(z - r.z, x - r.x)
+          const busy = [...this.cars.filter((o) => o !== t).map((o) => o.car.group.position), ...buses].some((q) => {
+            if (Math.abs(Math.hypot(q.x - r.x, q.z - r.z) - r.r) > r.width / 2 + 0.3) return false
+            const turn = Math.atan2(q.z - r.z, q.x - r.x) - gate
+            const behind = Math.atan2(Math.sin(turn), Math.cos(turn)) * r.r
+            return behind > -2 && behind < 10
+          })
+          if (busy) target = Math.min(target, Math.max(0, (along - r.width / 2 - 3.2) * 0.8))
+        }
+      }
       t.pace += THREE.MathUtils.clamp(target - t.pace, -9 * dt, 2.6 * dt)
       t.s += t.pace * dt
+      let gone = false
       while (t.s > t.edge.len) {
         t.s -= t.edge.len
         const d = [(t.edge.b[0] - t.edge.a[0]) / t.edge.len, (t.edge.b[1] - t.edge.a[1]) / t.edge.len]
-        const options = t.edge.next.map((n) => ({ n, dot: ((n.b[0] - n.a[0]) * d[0] + (n.b[1] - n.a[1]) * d[1]) / n.len })).filter((o) => o.dot > -0.3)
-        const straight = options.filter((o) => o.dot > 0.85)
-        const pool = straight.length && Math.random() < 0.82 ? straight : options
-        const lost = Math.hypot(p.x - obstacles[0].x, p.z - obstacles[0].z) > 420
-        const far = this.edges.filter((e) => e.pace > 8 && Math.abs(Math.hypot(e.a[0] - obstacles[0].x, e.a[1] - obstacles[0].z) - 300) < 90 && !buses.some((b) => Math.hypot(b.x - e.a[0], b.z - e.a[1]) < 18))
-        if (pool.length && (!lost || !far.length)) t.edge = pool[Math.floor(Math.random() * pool.length)].n
-        else {
-          if (!far.length) far.push(...this.edges)
-          t.edge = far[Math.floor(Math.random() * far.length)]
-          t.yaw = Math.atan2(t.edge.b[0] - t.edge.a[0], t.edge.b[1] - t.edge.a[1])
-          p.set(t.edge.a[0], 0, t.edge.a[1])
+        const odds = this.odds.get(t.edge)!
+        const options = t.edge.next.map((n, i) => ({ n, share: odds[i] + 0.001, dot: ((n.b[0] - n.a[0]) * d[0] + (n.b[1] - n.a[1]) * d[1]) / n.len })).filter((o) => o.dot > -0.3)
+        const lost = Math.hypot(p.x - hero.x, p.z - hero.z) > REACH
+        if (lost && this.cars.length > this.want) {
+          gone = true
+          break
+        }
+        if (options.length && !lost) {
+          let dice = Math.random() * options.reduce((sum, o) => sum + o.share, 0)
+          t.edge = (options.find((o) => (dice -= o.share) <= 0) ?? options[0]).n
+        } else if (!this.enter(t, hero, 210, REACH - 30, buses)) {
+          gone = true
+          break
         }
       }
-      const { a, b, len } = t.edge
-      const lane = t.edge.lane + t.swerve
+      if (gone) {
+        this.cars.splice(this.cars.indexOf(t), 1)
+        this.rest(t)
+        continue
+      }
+      const { a, b, len, lanes } = t.edge
       const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+      const [cx, cz] = [a[0] + d[0] * t.s, a[1] + d[1] * t.s]
+      const lane = steer(cx, cz, d[0], d[1], lanes[t.slot % lanes.length]) + t.swerve
       const ease = Math.min(1, dt * (2.2 + t.pace * 0.35))
-      const x = p.x + (a[0] + d[0] * t.s - d[1] * lane - p.x) * (p.lengthSq() === 0 ? 1 : ease)
-      const z = p.z + (a[1] + d[1] * t.s + d[0] * lane - p.z) * (p.lengthSq() === 0 ? 1 : ease)
+      const x = p.x + (cx - d[1] * lane - p.x) * ease
+      const z = p.z + (cz + d[0] * lane - p.z) * ease
       const want = Math.atan2(d[0], d[1])
-      t.yaw += Math.atan2(Math.sin(want - t.yaw), Math.cos(want - t.yaw)) * Math.min(1, dt * (0.8 + t.pace * 0.32))
-      const y = height(x, z)
+      t.yaw += Math.atan2(Math.sin(want - t.yaw), Math.cos(want - t.yaw)) * Math.min(1, dt * (0.8 + t.pace * 0.32) * (t.edge.ring ? 1.8 : 1))
+      const y = height(x, z) + lift(x, z)
       t.car.pose(x, y, z, t.yaw, t.pace, dt)
       t.body.setNextKinematicTranslation({ x, y: y + 0.8, z })
       t.body.setNextKinematicRotation(t.car.group.quaternion)
@@ -160,6 +264,7 @@ export class Crowd {
         this.toll[this.cell(a[0] + ((b[0] - a[0]) * s - (b[1] - a[1]) * off) / len, a[1] + ((b[1] - a[1]) * s + (b[0] - a[0]) * off) / len)] = toll
       }
     }
+    for (const c of built.crossings) if (!c.base || c.raised || c.narrow || c.isle) for (let off = -c.width / 2 - 1; off <= c.width / 2 + 1; off += 1) for (const s of [-1, 1]) this.toll[this.cell(c.x + c.d[0] * s - c.d[1] * off, c.z + c.d[1] * s + c.d[0] * off)] = 1.6
     this.trod = network(['footway', 'service'], true).filter(({ a, b }) => a.join() < b.join()).flatMap(({ a, b, len }) => Array.from({ length: Math.ceil(len / 8) }, (_, i) => [0, 1].map((k) => a[k] + ((b[k] - a[k]) * i * 8) / len))).filter(([x, z]) => along(x, z).gap > 8)
     for (const b of map.buildings) {
       const need: Need = b.type === 'apartments' ? 'home' : 'errand'
@@ -170,7 +275,7 @@ export class Crowd {
         this.places.push({ need, at: [(p[0] + q[0]) / 2 + ((q[1] - p[1]) / len) * 4, (p[1] + q[1]) / 2 - ((q[0] - p[0]) / len) * 4] })
       }
     }
-    for (const [x, z] of STOPS) this.places.push({ need: 'trip', at: [x, z] })
+    for (const [x, z] of SHELTERS) this.places.push({ need: 'trip', at: [x, z] })
     for (const a of map.areas) if (a.kind !== 'parking') this.places.push({ need: 'play', at: [0, 1].map((k) => a.pts.reduce((sum, p) => sum + p[k], 0) / a.pts.length) })
     for (const s of [12, 40, 80, 112]) this.places.push({ need: 'play', at: [SLIDE[s].x - 4, SLIDE[s].z + 9] })
     for (const [i, at] of this.trod.entries()) if (i % 5 === 0) this.places.push({ need: 'stroll', at })
@@ -447,7 +552,7 @@ export class Crowd {
       const speed = c.v.length()
       if (speed > 0.04) {
         p.addScaledVector(c.v, dt)
-        let floor = height(p.x, p.z)
+        let floor = height(p.x, p.z) + lift(p.x, p.z)
         if (near) {
           Object.assign(this.down.origin, { x: p.x, y: p.y + 0.4, z: p.z })
           const hit = this.world.castRay(this.down, 1, true, RAPIER.QueryFilterFlags.ONLY_FIXED)

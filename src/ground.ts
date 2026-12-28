@@ -9,7 +9,8 @@ import { weather } from './weather'
 import { yardPoint } from './yard'
 import { aside, HALF, height, MAP_UV, MID, POND, RIVER, WATER, within } from './terrain'
 import land from './land.json'
-import { scatter, STOPS } from './props'
+import { scatter } from './props'
+import { built, SHELTERS, type Street } from './project'
 
 const SIZE = 5120
 const BANKS = 4800
@@ -82,7 +83,12 @@ function paint(half: number, size: number) {
     trace(r.pts)
     g.strokeStyle = r.kind === 'path' ? '#00a' : walk ? '#0f0' : '#f00'
     g.lineWidth = r.width
-    g.stroke()
+    const tight = (r as Street).widths
+    if (tight) for (let i = 1; i < r.pts.length; i++) {
+      trace(r.pts.slice(i - 1, i + 1))
+      g.lineWidth = Math.min(tight[i - 1], tight[i])
+      g.stroke()
+    } else g.stroke()
     if (r.name === 'улица Грибоедова') {
       g.save()
       g.translate(0, 0)
@@ -94,8 +100,8 @@ function paint(half: number, size: number) {
           const a = r.pts[Math.max(0, i - 1)]
           const b = r.pts[Math.min(r.pts.length - 1, i + 1)]
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-          const x = p[0] - ((b[1] - a[1]) / l) * side * 8.2
-          const y = p[1] + ((b[0] - a[0]) / l) * side * 8.2
+          const x = p[0] - ((b[1] - a[1]) / l) * side * Math.max(8.2, r.width / 2 + 2.2)
+          const y = p[1] + ((b[0] - a[0]) / l) * side * Math.max(8.2, r.width / 2 + 2.2)
           i ? g.lineTo(x, y) : g.moveTo(x, y)
         })
         g.stroke()
@@ -107,7 +113,7 @@ function paint(half: number, size: number) {
 }
 
 const side = 2 * HALF
-const streets = map.roads.filter((r) => !['footway', 'path', 'steps'].includes(r.kind))
+const streets: Street[] = map.roads.filter((r) => !['footway', 'path', 'steps'].includes(r.kind))
 
 function survey() {
   const way = new Float32Array(side * side * 4)
@@ -118,11 +124,11 @@ function survey() {
   const ends = new Map<string, number[]>()
   streets.forEach((r, n) => { for (const p of [r.pts[0], r.pts.at(-1)!]) ends.set(p.join(), [...(ends.get(p.join()) ?? []), n]) })
   const taken = new Set<number>()
-  const segments: { a: number[]; d: number[]; len: number; half: number; from: number; chain: number; first: boolean; last: boolean }[] = []
+  const segments: { a: number[]; d: number[]; len: number; half: number; full: number; main: boolean; from: number; chain: number; first: boolean; last: boolean }[] = []
   streets.forEach((road, n) => {
     if (taken.has(n)) return
     taken.add(n)
-    let line = road.pts.map((p) => [p[0], p[1], road.width / 2])
+    let line = road.pts.map((p, i) => [p[0], p[1], (road.widths?.[i] ?? road.width) / 2, road.main || road.width >= 8 ? 1 : 0, road.width / 2])
     for (let turn = 0; turn < 2; turn++) {
       for (let grown = true; grown;) {
         grown = false
@@ -134,7 +140,7 @@ function survey() {
           const bend = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]) - Math.atan2(tip[1] - before[1], tip[0] - before[0])
           if (Math.cos(bend) < 0.75) continue
           taken.add(k)
-          line = [...line, ...pts.slice(1).map((p) => [p[0], p[1], next.width / 2])]
+          line = [...line, ...pts.slice(1).map((p, i) => [p[0], p[1], (next.widths ? (pts === next.pts ? next.widths[i + 1] : [...next.widths].reverse()[i + 1]) : next.width) / 2, next.main || next.width >= 8 ? 1 : 0, next.width / 2])]
           grown = true
           break
         }
@@ -146,7 +152,7 @@ function survey() {
       const [a, b] = [line[i - 1], line[i]]
       const len = Math.hypot(b[0] - a[0], b[1] - a[1])
       if (len < 0.01) continue
-      segments.push({ a, d: [(b[0] - a[0]) / len, (b[1] - a[1]) / len], len, half: Math.min(a[2], b[2]), from, chain: n, first: i === 1, last: i === line.length - 1 })
+      segments.push({ a, d: [(b[0] - a[0]) / len, (b[1] - a[1]) / len], len, half: Math.min(a[2], b[2]), full: Math.min(a[4], b[4]), main: !!(a[3] && b[3]), from, chain: n, first: i === 1, last: i === line.length - 1 })
       from += len
     }
   })
@@ -161,9 +167,9 @@ function survey() {
       const gap = Math.hypot(x - g.d[0] * t, z - g.d[1] * t)
       if (gap > reach) continue
       const k = j * side + i
-      if (g.half >= 4) way[k * 4 + 2] = Math.max(way[k * 4 + 2], 1 - THREE.MathUtils.smoothstep(gap - g.half, 0.5, 7))
+      if (g.main) way[k * 4 + 2] = Math.max(way[k * 4 + 2], 1 - THREE.MathUtils.smoothstep(gap - g.half, 0.5, 7))
       if (!pass) {
-        const score = gap < g.half + 0.4 ? gap * 0.5 - g.half * 10 - 100 : gap - g.half
+        const score = gap < g.full + 0.4 ? gap * 0.5 - g.full * 10 - 100 : gap - g.full
         if (score >= best[k]) continue
         best[k] = score
         owner[k] = n
@@ -176,7 +182,7 @@ function survey() {
       if (main.chain !== g.chain && Math.abs(main.d[0] * g.d[0] + main.d[1] * g.d[1]) < 0.9) cross[k] = Math.max(cross[k], 1 - Math.max(0, gap - g.half) / 3.5)
     }
   })
-  for (const [x, z, sign, reach] of [...STOPS.map(([x, z]) => [x, z, 1, 15]), ...DAM.map(([x, z]) => [x, z, -1, 24])]) {
+  for (const [x, z, sign, reach] of [...SHELTERS.map(([x, z]) => [x, z, 1, 15]), ...DAM.map(([x, z]) => [x, z, -1, 24])]) {
     for (let j = Math.ceil(z - top - reach); j < z - top + reach; j++) for (let i = Math.ceil(x - left - reach); i < x - left + reach; i++) {
       const k = (j * side + i) * 4 + 3
       way[k] = sign * Math.max(sign * way[k], 1 - THREE.MathUtils.smoothstep(Math.hypot(left + i + 0.5 - x, top + j + 0.5 - z), reach * 0.3, reach))
@@ -440,14 +446,14 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
     }
   }
   for (const r of streets) {
-    const main = r.width >= 8 ? 1 : 0
+    const main = r.main || r.width >= 8 ? 1 : 0
     for (const side of [-1, 1]) {
       const line = r.pts.map((p, i) => {
         const [a, b] = [r.pts[Math.max(0, i - 1)], r.pts[Math.min(r.pts.length - 1, i + 1)]]
         const [before, after] = [Math.atan2(p[1] - a[1], p[0] - a[0]), Math.atan2(b[1] - p[1], b[0] - p[0])]
         const [from, to] = [i ? before : after, i < r.pts.length - 1 ? after : before]
         const half = Math.atan2(Math.sin(to - from), Math.cos(to - from)) / 2
-        const off = (side * (r.width / 2 + 0.02)) / Math.max(0.6, Math.cos(half))
+        const off = (side * ((r.widths?.[i] ?? r.width) / 2 + 0.02)) / Math.max(0.6, Math.cos(half))
         return [p[0] - Math.sin(from + half) * off, p[1] + Math.cos(from + half) * off, from + half]
       })
       const lay = (run: number[][]) => {
@@ -488,7 +494,7 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
           for (let n = i > 1 ? 1 : 0; n <= count; n++) {
             const [x, z, face] = [a[0] + (b[0] - a[0]) * (n / count), a[1] + (b[1] - a[1]) * (n / count), a[2] + swing * (n / count)]
             const [ox, oz] = [-Math.sin(face) * side, Math.cos(face) * side]
-            const clear = within(x, z, 5) && !STOPS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 6.5) && !(at(x + ox * 0.6, z + oz * 0.6) & 7) && !(at(x + ox * 1.1, z + oz * 1.1) & 1) && !(at(x + ox * 1.4, z + oz * 1.4) & 5)
+            const clear = within(x, z, 5) && !SHELTERS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 6.5) && !built.clearings.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r) && !(at(x + ox * 0.6, z + oz * 0.6) & 7) && !(at(x + ox * 1.1, z + oz * 1.1) & 1) && !(at(x + ox * 1.4, z + oz * 1.4) & 5)
             rail.push({ x, z, ox, oz, open: clear ? 1 : 0 })
           }
         }

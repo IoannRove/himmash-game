@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { joinRoom, getRelaySockets, type Room, type MessageAction } from 'trystero'
 import { Car, CarKind, SPECS } from './car'
 import { Person } from './person'
+import { loaded, pack, unpack } from './project'
 import type { Ride } from './ride'
 import { buildSledge } from './sledge'
 import { inside, slope } from './terrain'
@@ -48,6 +49,8 @@ export class Friends {
   private states!: MessageAction<State>
   private words!: MessageAction<string>
   private horns!: MessageAction<number>
+  private plans!: MessageAction<string>
+  host = false
   private colors: number[]
   private me = new THREE.Vector3()
   private inside = -1
@@ -62,11 +65,15 @@ export class Friends {
   constructor(private scene: THREE.Scene, private indoors: THREE.Scene, private rooms: { door: number[] }[], private world: RAPIER.World, private cars: Car[], colors: number[], keys: Set<string>, private trolleys: Trolleys, private ride: Ride, private trams: Trams) {
     this.colors = [...new Set(colors)]
     const link = new URL(location.href)
-    let code = link.hash.slice(1)
+    let [code] = link.hash.slice(1).split('.')
+    const own: string[] = JSON.parse(localStorage.getItem('himmash-rooms') ?? '[]')
+    this.host = own.includes(code)
     if (!/^[a-z]+-[a-z2-9]{26}$/.test(code)) {
       code = `${WORDS[Math.floor(Math.random() * WORDS.length)]}-${[...crypto.getRandomValues(new Uint8Array(26))].map((n) => LETTERS[n % LETTERS.length]).join('')}`
-      link.hash = code
+      link.hash = code + link.hash.slice(1).replace(/^[^.]*/, '')
       history.replaceState(null, '', link)
+      localStorage.setItem('himmash-rooms', JSON.stringify([code, ...own].slice(0, 30)))
+      this.host = true
     }
     addEventListener('hashchange', () => location.reload())
     for (const button of document.querySelectorAll<HTMLButtonElement>('.invite')) button.addEventListener('click', () => {
@@ -114,6 +121,19 @@ export class Friends {
     this.words = this.room.makeAction<string>('say')
     this.horns = this.room.makeAction<number>('horn')
     for (const action of [this.states, this.words, this.horns]) action.onReceive(({ byteLength }) => byteLength <= 800)
+    this.plans = this.room.makeAction<string>('plan')
+    this.plans.onReceive(({ byteLength }) => byteLength <= 14000)
+    this.room.onPeerJoin(({ peerId }) => {
+      if (this.host) this.plans.send(loaded ? pack(loaded) : '', { target: peerId })
+    })
+    this.plans.onMessage((text) => {
+      if (this.host || typeof text !== 'string') return
+      const next = text ? unpack(text) : null
+      if ((text && !next) || (next ? pack(next) : '') === (loaded ? pack(loaded) : '')) return
+      this.note('', next ? `Друг перестроил район: «${next.name}». Загружаю его.` : 'Друг вернул район как сейчас. Загружаю его.')
+      sessionStorage.setItem('himmash-walk', JSON.stringify([this.me.x, this.me.z]))
+      setTimeout(() => { location.hash = code + (next ? `.p=${pack(next)}` : '') }, 1500)
+    })
     this.room.onError((error) => {
       if (error.code === 'peer-connect-failed') this.blocked = performance.now()
     })
@@ -158,6 +178,12 @@ export class Friends {
     setTimeout(() => line.remove(), 14000)
     const start = $('#invited')
     if (!name) start.textContent = text
+  }
+
+  rebuild(plan: string) {
+    if (this.host) this.plans?.send(plan)
+    const code = this.host ? location.hash.slice(1).split('.')[0] : ''
+    setTimeout(() => { location.hash = code + (plan ? `.p=${plan}` : '') || 'new' }, 400)
   }
 
   honk() {
