@@ -7,6 +7,7 @@ import type { Plan } from './plan'
 import { cafe } from './cafe'
 import { church } from './church'
 import { palace } from './dk'
+import { flat } from './flat'
 import { gate } from './gate'
 import { house } from './house'
 import { shop } from './shop'
@@ -37,7 +38,7 @@ export async function createInteriors(world: RAPIER.World, renderer: THREE.WebGL
   })
   inside.add(grid)
 
-  const plans: Plan[] = [house, palace, shop, church, cafe, gate].map((make, i) => make(new THREE.Vector3(-300 + i * 130, FLOOR, 0)))
+  const plans: Plan[] = [house, palace, shop, church, cafe, gate, flat].map((make, i) => make(new THREE.Vector3(-300 + i * 130, FLOOR, 0)))
   const kits = plans.map((plan) => new Kit(world, plan.origin))
   const lit = plans.map(() => null as Promise<Uint16Array<ArrayBuffer> | undefined> | null)
   const fetchLight = (index: number) => lit[index] ??= fetch(`${import.meta.env.BASE_URL}rooms/${plans[index].key}.bin`).then(async (r) => (r.ok && !r.headers.get('content-type')?.includes('html') ? new Uint16Array(await r.arrayBuffer()) : undefined), () => undefined)
