@@ -7,7 +7,8 @@ import { LOOK } from './looks'
 import { PARK_CLEAR } from './park'
 import { lamps as lights } from './lamps'
 import { yardPlace, yardPoint } from './yard'
-import { along, height, SLIDE, slope, within } from './terrain'
+import { along, aside, height, SLIDE, slope, within } from './terrain'
+import west from './botanika.json'
 import land from './land.json'
 import { dkPoint } from './dk'
 import { signTexture } from './buildings'
@@ -260,6 +261,8 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     else plant(random() < (x < -120 && z > 640 ? 0.4 : tall > 9 ? 0.12 : 0.3) ? 'birch' : random() < 0.5 ? 'poplar' : 'aspen', x, z, tall / 10)
   }
 
+  for (const [x, z, kind, size] of west.trees) spots[['birch', 'spruce', 'poplar', 'aspen'][kind]].push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), random() * 6.3), new THREE.Vector3(size, size, size)))
+
   const barkMap = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/bark_brown_02_diff.webp`)
   barkMap.colorSpace = THREE.SRGBColorSpace
   const paper = document.createElement('canvas')
@@ -403,6 +406,14 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, ground: Gro
     }
   }
   posts.push(...lamps.map((m) => new THREE.Vector3().setFromMatrixPosition(m)))
+  for (const [line, off] of [[west.street, 8.7], [west.avenue, 12]] as const) for (let i = 5; i < line.length - 3; i += 5) {
+    const side = (i / 5) % 2 ? 1 : -1
+    const d = [line[i + 1][0] - line[i - 1][0], line[i + 1][1] - line[i - 1][1]].map((v) => v / Math.hypot(line[i + 1][0] - line[i - 1][0], line[i + 1][1] - line[i - 1][1]))
+    const [x, z] = [line[i][0] - d[1] * off * side, line[i][1] + d[0] * off * side]
+    if (within(x, z) || aside(x, z, 6, 2) < 2.6 || aside(x, z, 14, off > 9 ? 0 : 1) < (off > 9 ? 8 : 11.4)) continue
+    lamps.push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(d[1], -d[0]) + (side < 0 ? Math.PI : 0)), new THREE.Vector3(1, 1, 1)))
+    world.createCollider(RAPIER.ColliderDesc.cylinder(4, 0.16).setTranslation(x, height(x, z) + 4, z))
+  }
   for (const [u, v] of [[14, 14], [45, 14], [72, 14], [24, 32], [54, 32]]) {
     const p = dkPoint(u, v)
     lamps.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.58), new THREE.Vector3(1, 0.85, 1)))

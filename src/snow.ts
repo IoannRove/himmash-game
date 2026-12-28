@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { lampMaps } from './lamps'
+import { LAMP_GLSL, lampMaps } from './lamps'
 import map from './map.json'
 import { air, hour, LOOK } from './looks'
-import { HALF, height, MAP_UV, MID } from './terrain'
+import { HALF, height, MAP_UV, MID, within } from './terrain'
 import { weather } from './weather'
 
 const SPAN = 48
@@ -117,6 +117,7 @@ export class Snow {
       uniforms: { uHour: { value: hour }, uTone: air.uTone, uFall: weather.uFall, time: this.time, uLampMap: lampMaps.uLampMap, uLampTone: lampMaps.uLampTone }, transparent: true, depthWrite: false,
       vertexShader: `
         uniform float time, uFall; uniform vec2 uHour; uniform vec3 uTone; varying float vA; varying vec3 vLight; uniform sampler2D uLampMap, uLampTone;
+        ${LAMP_GLSL}
         void main(){
           vec3 box = vec3(36.0, 20.0, 36.0);
           float dice = fract(position.x * 173.0 + position.z * 91.0);
@@ -127,9 +128,9 @@ export class Snow {
           gl_Position = projectionMatrix * mv;
           gl_PointSize = clamp((0.3 + pow(fract(position.y * 57.0), 2.0) * 0.8) * projectionMatrix[1][1] * 26.0 / -mv.z * mix(0.7, 1.7, storm), 1.2, 11.0);
           if (dice > uFall) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          vec4 lamp = texture2D(uLampMap, ${MAP_UV.replace('p -', 'w.xz -')});
+          vec4 lamp = texture2D(uLampMap, lampPlace(w.xz));
           float above = max(w.y - lamp.a / max(lamp.r, 0.001) - 0.3, 0.0);
-          vLight = vec3(0.075, 0.085, 0.13) + texture2D(uLampTone, ${MAP_UV.replace('p -', 'w.xz -')}).rgb * min(lamp.r, 1.5) * 1.1 * exp(-above * 0.9);
+          vLight = vec3(0.075, 0.085, 0.13) + texture2D(uLampTone, lampPlace(w.xz)).rgb * min(lamp.r, 1.5) * 1.1 * exp(-above * 0.9);
           vA = smoothstep(18.0, 8.0, -mv.z) * smoothstep(0.4, 1.4, -mv.z) * mix(pow(abs(sin(time * 2.0 + dice * 900.0)), 6.0), 1.0, max(storm, uHour.x));
           vLight = mix(uTone * 1.5 + mix(0.5, 0.35, storm), vLight, uHour.x);
         }`,
@@ -286,8 +287,8 @@ export class Snow {
     renderer.setRenderTarget(target)
     renderer.autoClear = clear
     const grid = (2 * PATCH) / 320
-    this.patch.visible = detailed
-    if (detailed) this.uniforms.uPatch.value.set(Math.round(focus.x / grid) * grid, Math.round(focus.z / grid) * grid)
+    this.patch.visible = detailed && within(focus.x, focus.z, PATCH)
+    if (this.patch.visible) this.uniforms.uPatch.value.set(Math.round(focus.x / grid) * grid, Math.round(focus.z / grid) * grid)
     else this.uniforms.uPatch.value.set(1e5, 1e5)
   }
 }

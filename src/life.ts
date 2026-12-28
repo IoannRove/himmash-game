@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import map from './map.json'
+import west from './botanika.json'
 import { along, HALF, height, MID, SLIDE, WATER, within } from './terrain'
 import { Car, CarKind, SPECS } from './car'
 import { Person } from './person'
@@ -11,14 +12,16 @@ type Edge = { a: number[]; b: number[]; len: number; lane: number; pace: number;
 function network(kinds: string[], both: boolean) {
   const starts = new Map<string, Edge[]>()
   const edges: Edge[] = []
-  for (const r of map.roads) {
-    if (!kinds.includes(r.kind)) continue
+  const street = [[-586.87, 715.22], ...west.street.filter((_, i, all) => i % 4 === 0 || i === all.length - 1)]
+  const beyond = both ? [] : [{ kind: 'west', width: 21, oneway: false, pts: street }, { kind: 'west', width: 34, oneway: false, pts: [street.at(-1)!, ...west.avenue.filter((_, i) => i % 4 === 3)] }]
+  for (const r of [...map.roads, ...beyond]) {
+    if (!kinds.includes(r.kind) && r.kind !== 'west') continue
     for (let i = 1; i < r.pts.length; i++) {
       const pairs = r.oneway && !both ? [[r.pts[i - 1], r.pts[i]]] : [[r.pts[i - 1], r.pts[i]], [r.pts[i], r.pts[i - 1]]]
       for (const [a, b] of pairs) {
         const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-        if (len < 0.1 || !within(a[0], a[1], 8) || !within(b[0], b[1], 8)) continue
-        const e: Edge = { a, b, len, lane: both ? 0.5 : r.oneway ? 0 : r.width * 0.25, pace: r.kind === 'secondary' ? 10.5 : r.kind === 'tertiary' ? 8.5 : 6.5, next: [] }
+        if (len < 0.1 || (r.kind !== 'west' && (!within(a[0], a[1], 8) || !within(b[0], b[1], 8)))) continue
+        const e: Edge = { a, b, len, lane: both ? 0.5 : r.oneway ? 0 : r.width * 0.25, pace: r.kind === 'west' ? 13 : r.kind === 'secondary' ? 10.5 : r.kind === 'tertiary' ? 8.5 : 6.5, next: [] }
         edges.push(e)
         starts.set(a.join(), [...(starts.get(a.join()) ?? []), e])
       }
@@ -35,7 +38,7 @@ export class Traffic {
   private edges = network(['secondary', 'tertiary', 'residential'], false)
 
   constructor(scene: THREE.Scene, private world: RAPIER.World, count: number) {
-    const main = this.edges.filter((e) => e.pace > 8)
+    const main = this.edges.filter((e) => e.pace > 8 && within(e.a[0], e.a[1]))
     for (let i = 0; i < count; i++) {
       const kind: CarKind = (['sedan', 'vesta', 'logan', 'solaris', 'nine', 'jolion', 'suv', 'sedan', 'gazelle', 'vesta'] as const)[i % 10]
       const pool = i % 4 ? main : this.edges

@@ -8,7 +8,8 @@ import { air, LOOK } from './looks'
 import { COURSE, TENTS } from './park'
 import { Person } from './person'
 import { scatter } from './props'
-import { height, POND, WATER, within } from './terrain'
+import west from './botanika.json'
+import { aside, height, POND, WATER, within } from './terrain'
 
 type V = [number, number, number]
 
@@ -80,7 +81,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
   for (const [x0, x1, z0, z1, step] of [[-1400, 1400, -1400, 1400, 20], [-2400, -1400, -3400, 1400, 40], [-1400, 1400, -3400, -1400, 40]]) {
     for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
       const [cx, cz] = [x + step / 2, z + step / 2]
-      if (within(cx, cz, -step / 2) || gap(edges, cx, cz) > (wet(cx, cz) ? step : 380)) continue
+      if (within(cx, cz, -step / 2) || aside(cx, cz, 340) < (wet(cx, cz) ? 60 : 339) || gap(edges, cx, cz) > (wet(cx, cz) ? step : 380)) continue
       const [a, b, c, d] = [spot(x, z), spot(x, z + step), spot(x + step, z + step), spot(x + step, z)]
       faces.push(a, b, c, a, c, d)
     }
@@ -173,12 +174,13 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
   cell(2, () => twig(128, 512, 1.57, 128, 13, 1, '#6e6e6e'))
   cell(3, () => { for (let i = 0; i < 7; i++) twig(104 + i * 8, 512, 0.9 + i * 0.22, 84 + rand() * 40, 7, 0, '#585858') })
 
+  const trees = [...far.trees.filter(([x, z]) => aside(x, z, 40) > 39), ...west.groves]
   const wood = new THREE.InstancedBufferGeometry()
   wood.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0, 0, 0, -1, 0, 0, 1, 0, 1, 1, 0, 1, -1], 3))
   wood.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
-  wood.setAttribute('aTree', new THREE.InstancedBufferAttribute(new Float32Array(far.trees.flatMap(([x, z, kind, tall]) => [x, land(x, z) - 0.3, z, tall])), 4))
-  wood.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(far.trees.flatMap(([x, z, kind], i) => [kind ? kind + 1 : Math.abs(x + z) % 2, i % 6.28])), 2))
-  wood.instanceCount = far.trees.length
+  wood.setAttribute('aTree', new THREE.InstancedBufferAttribute(new Float32Array(trees.flatMap(([x, z, kind, tall]) => [x, land(x, z) - 0.3, z, tall])), 4))
+  wood.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(trees.flatMap(([x, z, kind], i) => [kind ? kind + 1 : Math.abs(x + z) % 2, i % 6.28])), 2))
+  wood.instanceCount = trees.length
   const grove = new THREE.Mesh(wood, veiled({ tree: { value: texture(forest, false) } }, `
     attribute vec4 aTree; attribute vec2 aKind; varying vec2 vUv; varying float vHigh;
     void main(){
@@ -224,7 +226,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
       let reach = 0
       for (let r = 200; r < 2700; r += 40) if (wet(-450 + d[0] * r, -900 + d[1] * r)) reach = r
       const [x, z] = [-450 + d[0] * (reach + back), -900 + d[1] * (reach + back)]
-      if (within(x, z, -60) || (z > 900 && x > -700)) {
+      if (within(x, z, -60) || (z > 900 && x > -700) || aside(x, z, 420) < 419) {
         previous = null
         continue
       }
@@ -264,6 +266,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
   type Glow = { at: V; size: number; power: number; tone: V }
   const glows: Glow[] = []
   far.houses.forEach(([x, z, w, d, turn, levels], n) => {
+    if (x < -560 && aside(x, z, 600) < (levels > 4 ? 560 : 190)) return
     const [c, s] = [Math.cos(turn), Math.sin(turn)]
     const y = land(x, z) - 0.6
     const [low, tall] = [levels < 3, levels < 3 ? 2.9 + levels * 0.9 : levels * 2.95 + 1.2]
@@ -312,7 +315,7 @@ export function createShore(scene: THREE.Scene, world: RAPIER.World) {
       gl_FragColor = vec4(col, 1.0);
     }`, { side: THREE.DoubleSide })))
 
-  far.lamps.forEach(([x, z], i) => glows.push({ at: [x, land(x, z) + 8, z], size: 9, power: 1.5 + (i % 5) * 0.16, tone: i % 9 ? [1, 0.62, 0.3] : [1, 0.86, 0.66] }))
+  far.lamps.filter(([x, z]) => aside(x, z, 60) > 59).forEach(([x, z], i) => glows.push({ at: [x, land(x, z) + 8, z], size: 9, power: 1.5 + (i % 5) * 0.16, tone: i % 9 ? [1, 0.62, 0.3] : [1, 0.86, 0.66] }))
   const halo = new THREE.InstancedBufferGeometry()
   halo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
   halo.setIndex([0, 1, 2, 0, 2, 3])

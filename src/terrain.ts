@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import data from './terrain.json'
 import land from './land.json'
+import route from './botanika.json'
 
 export const HALF = 960
 export const MID = [350, 80]
@@ -9,8 +10,8 @@ export const WATER = 225.4 - 247.346
 export const RIVER = land.river
 export const POND = data.pond
 
-const { half, step, rows } = data
-const last = rows.length - 1
+const FAR = { x: -5800, z: -6900, step: 20, wide: 361, tall: 416 }
+const plain = new Uint16Array(await (await fetch(`${import.meta.env.BASE_URL}land-far.bin`)).arrayBuffer())
 const side = HALF + 1
 const levels = Float32Array.from(new Uint16Array(await (await fetch(`${import.meta.env.BASE_URL}land.bin`)).arrayBuffer()), (v) => v / 1000 + land.low)
 
@@ -24,8 +25,30 @@ export const within = (x: number, z: number, margin = 0) => Math.max(Math.abs(x 
 
 export function height(x: number, z: number) {
   if (within(x, z, 0.01)) return blend((i, j) => levels[j * side + i], (x - MID[0] + HALF) / 2, (z - MID[1] + HALF) / 2)
-  const [fx, fz] = [x, z].map((v) => THREE.MathUtils.clamp((v + half) / step, 0, last - 0.001))
-  return Math.max(blend((i, j) => rows[j][i], fx, fz) - 247.346, WATER - 0.7)
+  const [fx, fz] = [THREE.MathUtils.clamp((x - FAR.x) / FAR.step, 0, FAR.wide - 1.001), THREE.MathUtils.clamp((z - FAR.z) / FAR.step, 0, FAR.tall - 1.001)]
+  const k = Math.floor(fz) * FAR.wide + Math.floor(fx)
+  const [a, b] = [fx % 1, fz % 1]
+  const [near, across, turn] = [plain[k], plain[k + FAR.wide + 1], a > b ? plain[k + 1] : plain[k + FAR.wide]]
+  return (a > b ? near + (turn - near) * a + (across - turn) * b : near + (turn - near) * b + (across - turn) * a) / 200 - 100
+}
+
+export const inside = (x: number, z: number, margin = 0) => within(x, z, margin) || (x > FAR.x + 40 + margin && x < MID[0] - margin && z > FAR.z + 40 + margin && z < MID[1] + HALF - margin)
+
+const lanes = new Map<string, [number, number, number][]>()
+for (const [n, line] of [route.street, route.avenue, route.tram.filter((_, i) => i % 6 === 0)].entries()) for (const [x, z] of line) {
+  const key = `${Math.floor(x / 60)},${Math.floor(z / 60)}`
+  if (!lanes.has(key)) lanes.set(key, [])
+  lanes.get(key)!.push([x, z, n])
+}
+
+export function aside(x: number, z: number, most = 60, only = -1) {
+  let best = most * most
+  const reach = Math.ceil(most / 60)
+  const [ci, cj] = [Math.floor(x / 60), Math.floor(z / 60)]
+  for (let i = ci - reach; i <= ci + reach; i++) for (let j = cj - reach; j <= cj + reach; j++) for (const [px, pz, n] of lanes.get(`${i},${j}`) ?? []) {
+    if (only < 0 || only === n) best = Math.min(best, (px - x) ** 2 + (pz - z) ** 2)
+  }
+  return Math.sqrt(best)
 }
 
 export const SLIDE = new THREE.CatmullRomCurve3([[59, 456], [94, 470.5], [130, 485.5], [165, 500]].map(([x, z]) => new THREE.Vector3(x, 0, z))).getSpacedPoints(116)

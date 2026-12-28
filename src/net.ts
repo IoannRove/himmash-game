@@ -5,11 +5,12 @@ import { Car, CarKind, SPECS } from './car'
 import { Person } from './person'
 import type { Ride } from './ride'
 import { buildSledge } from './sledge'
-import { slope, within } from './terrain'
+import { inside, slope } from './terrain'
 import { track, type Trolleys } from './trolley'
+import type { Trams } from './tram'
 import { ZIU } from './ziu'
 
-export type State = { t: number; name: string; x: number; y: number; z: number; yaw: number; speed: number; car: CarKind | null; color: number; room: number; from: number[] | null; air: boolean; bus: number[] | null; sled: boolean; helm: number[] | null }
+export type State = { t: number; name: string; x: number; y: number; z: number; yaw: number; speed: number; car: CarKind | null; color: number; room: number; from: number[] | null; air: boolean; bus: number[] | null; sled: boolean; helm: number[] | null; tram: number[] | null }
 
 const RELAYS = ['wss://relay.snort.social', 'wss://relay.primal.net', 'wss://relay.dwadziesciajeden.pl', 'wss://nostr.hifish.org', 'wss://soloco.nl', 'wss://relay.nostrhub.fr', 'wss://nostr.sathoarder.com', 'wss://nostr.data.haus']
 const LIMIT = 12
@@ -58,7 +59,7 @@ export class Friends {
   private visit = -1
   private sent: number[] = []
 
-  constructor(private scene: THREE.Scene, private indoors: THREE.Scene, private rooms: { door: number[] }[], private world: RAPIER.World, private cars: Car[], colors: number[], keys: Set<string>, private trolleys: Trolleys, private ride: Ride) {
+  constructor(private scene: THREE.Scene, private indoors: THREE.Scene, private rooms: { door: number[] }[], private world: RAPIER.World, private cars: Car[], colors: number[], keys: Set<string>, private trolleys: Trolleys, private ride: Ride, private trams: Trams) {
     this.colors = [...new Set(colors)]
     const link = new URL(location.href)
     let code = link.hash.slice(1)
@@ -173,18 +174,19 @@ export class Friends {
 
   private receive(id: string, data: State) {
     if (!data || typeof data !== 'object') return
-    const { t, x, y, z, yaw, speed, color, room, car, from, air, bus, sled, helm } = data
+    const { t, x, y, z, yaw, speed, color, room, car, from, air, bus, sled, helm, tram } = data
     if (![t, x, y, z, yaw, speed, color, room].every((v) => Number.isFinite(v))) return
     if (t < 0 || t > 1e10) return
     if (!Number.isInteger(room) || room < -1 || room >= this.rooms.length) return
-    if (room < 0 ? !within(x, z) || y < -60 || y > 250 : Math.abs(x) > 600 || Math.abs(z) > 100 || y < -320 || y > -270) return
+    if (room < 0 ? !inside(x, z) || y < -60 || y > 250 : Math.abs(x) > 600 || Math.abs(z) > 100 || y < -320 || y > -270) return
     if (car !== null && !(typeof car === 'string' && Object.hasOwn(SPECS, car))) return
     const state: State = {
       t, x, y, z, room, car, air: air === true, sled: sled === true, name: clean(data.name, 18) || 'Сосед',
       yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), speed: THREE.MathUtils.clamp(speed, -70, 70), color: this.colors.includes(color) ? color : this.colors[0],
       from: Array.isArray(from) && from.length === 2 && from.every((v) => Number.isFinite(v)) ? [from[0], from[1]] : null,
       bus: car === null && room < 0 && Array.isArray(bus) && bus.length === 7 && bus.every((v) => Number.isFinite(v)) && this.trolleys.list[bus[0]] && Math.abs(bus[3]) < 2 && Math.abs(bus[4]) < 8 && (bus[6] === -1 || !!ZIU.seats[bus[6]]) ? bus : null,
-      helm: Array.isArray(helm) && helm.length === 9 && helm.every((v) => Number.isFinite(v)) && within(helm[0], helm[1]) && Math.abs(helm[3]) < 20 && Math.abs(helm[4]) < 1 ? helm : null,
+      helm: Array.isArray(helm) && helm.length === 9 && helm.every((v) => Number.isFinite(v)) && inside(helm[0], helm[1]) && Math.abs(helm[3]) < 20 && Math.abs(helm[4]) < 1 ? helm : null,
+      tram: car === null && room < 0 && Array.isArray(tram) && tram.length === 3 && tram.every((v) => Number.isFinite(v)) ? tram : null,
     }
     const late = performance.now() - t
     let r = this.remote.get(id)
@@ -218,6 +220,7 @@ export class Friends {
       if (!steered.remote || Math.hypot(px - steered.x, pz - steered.z) > 15) steered.s = THREE.MathUtils.clamp(state.bus![1], 1, track.length - 2)
       steered.remote = { x: px, z: pz, yaw: turn, pace, steer, doors: !!doors, off: !!off, served, until: performance.now() + 1500, id, since }
     }
+    if (state.tram) this.trams.follow(state.tram[0], state.tram[1], state.tram[2], x, z)
     if (state.bus) this.trolleys.follow(state.bus[0], state.bus[1], x, z, this.ride.bus === this.trolleys.list[state.bus[0]] && this.ride.aboard > state.bus[2])
     r.offset = Math.min(r.offset + 0.5, late)
     r.jitter += (late - r.offset - r.jitter) * 0.08

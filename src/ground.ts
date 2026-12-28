@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import map from './map.json'
+import { LANES } from './botanika'
 import type { Snow } from './snow'
 import { SNOW_GLSL } from './snow'
 import { LOOK } from './looks'
 import { ROAD_FACE, ROAD_GLSL } from './road'
 import { weather } from './weather'
 import { yardPoint } from './yard'
-import { HALF, height, MAP_UV, MID, POND, RIVER, WATER, within } from './terrain'
+import { aside, HALF, height, MAP_UV, MID, POND, RIVER, WATER, within } from './terrain'
 import land from './land.json'
 import { scatter, STOPS } from './props'
 
@@ -23,7 +24,7 @@ const GLARE = `#include <lights_fragment_end>
             vec3 streaks = vec3(0.0);
             for (int i = 0; i < 6; i++) {
               vec2 under = vW.xz + away.xz / max(away.y, 0.035) * 7.0 * (0.5 + 0.24 * float(i));
-              vec2 underUv = ${MAP_UV.replace('p -', 'under -')};
+              vec2 underUv = lampPlace(under);
               vec4 glow = texture2D(uLampMap, underUv);
               float right = 1.0 - min(length(glow.gb) / max(glow.r, 0.001) * 1.5, 1.0);
               streaks += texture2D(uLampTone, underUv).rgb * glow.r * right * right * right * (1.0 - 0.13 * abs(float(i) - 2.0));
@@ -194,7 +195,7 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
   const at = (x: number, z: number) => {
     const px = Math.floor(((x - MID[0] + HALF) / (2 * HALF)) * SIZE)
     const py = Math.floor(((z - MID[1] + HALF) / (2 * HALF)) * SIZE)
-    return px < 0 || py < 0 || px >= SIZE || py >= SIZE ? 0 : grid[py * SIZE + px]
+    return px < 0 || py < 0 || px >= SIZE || py >= SIZE ? +LANES.some(({ half, n }) => aside(x, z, 20, n) < half) : grid[py * SIZE + px]
   }
 
   const { way, wide, cross } = survey()
@@ -304,7 +305,7 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
           vec4 n1 = texture2D(uNoise, p / 37.0);
           vec4 n2 = texture2D(uNoise, p / 6.3);
           ${winter ? 'gRag = mix(0.45, 0.15, texture2D(uWay, muv).b);' : ''}
-          vec3 k = texture2D(uMask, muv + ${kind === 'outer' ? `(n2.rg - 0.5) * ${(0.5 / half).toFixed(6)}` : 'ragged(p)'}).rgb;
+          vec3 k = texture2D(uMask, muv + ${kind === 'outer' ? `(n2.rg - 0.5) * ${(0.5 / half).toFixed(6)}` : 'ragged(p)'}).rgb${kind === 'outer' ? ' * step(max(abs(muv.x - 0.5), abs(muv.y - 0.5)), 0.499)' : ''};
           float road = smoothstep(0.35, 0.65, k.r);
           float walk = smoothstep(0.35, 0.65, k.g) * (1.0 - road);
           vec3 flake = texture2D(uSnow, p / 2.6).rgb;
@@ -381,18 +382,29 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
     mesh.receiveShadow = true
     scene.add(mesh)
   }
-  const lines = [-6000, -3500, -2000, ...Array.from({ length: 141 }, (_, i) => i * 20 - 1400), 2000, 3500, 6000]
+  const xs = [-11000, -8000, -6400, ...Array.from({ length: 361 }, (_, i) => i * 20 - 5800), 2000, 3500, 6000]
+  const zs = [-12000, -9000, -7500, ...Array.from({ length: 416 }, (_, i) => i * 20 - 6900), 2000, 3500, 6000]
   const outer: number[] = []
   const faces: number[] = []
-  lines.forEach((z, j) => lines.forEach((x, i) => {
-    outer.push(x, height(x, z) - (within(x, z, -5) ? 0.15 : 0), z)
-    if (!i || !j || within((x + lines[i - 1]) / 2, (z + lines[j - 1]) / 2, 10)) return
-    const k = j * lines.length + i
-    faces.push(k - lines.length - 1, k - 1, k, k - lines.length - 1, k, k - lines.length)
+  const plots = new Map<string, number[]>()
+  zs.forEach((z, j) => xs.forEach((x, i) => {
+    outer.push(x, height(x, z) - (within(x, z, -5) ? 0.15 : 0) - 0.35 * (1 - THREE.MathUtils.smoothstep(aside(x, z, 34), 20, 34)), z)
+    if (!i || !j || within((x + xs[i - 1]) / 2, (z + zs[j - 1]) / 2, 10)) return
+    const k = j * xs.length + i
+    const plot = `${Math.floor(i / 60)},${Math.floor(j / 60)}`
+    if (!plots.has(plot)) plots.set(plot, [])
+    for (const list of [faces, plots.get(plot)!]) list.push(k - xs.length - 1, k - 1, k, k - xs.length - 1, k, k - xs.length)
   }))
   const surroundings = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(outer, 3)).setIndex(faces)
   surroundings.computeVertexNormals()
-  const far = new THREE.Mesh(surroundings, make(texture(paint(OUTER, 2048)), 'outer'))
+  const soilFar = make(texture(paint(OUTER, 2048)), 'outer')
+  for (const list of plots.values()) {
+    const used = [...new Set(list)]
+    const order = new Map(used.map((k, i) => [k, i]))
+    const plot = new THREE.BufferGeometry().setIndex(list.map((k) => order.get(k)!))
+    for (const name of ['position', 'normal']) plot.setAttribute(name, new THREE.Float32BufferAttribute(used.flatMap((k) => [0, 1, 2].map((n) => surroundings.getAttribute(name).array[k * 3 + n])), 3))
+    scene.add(new THREE.Mesh(plot, soilFar))
+  }
   const pond = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(POND.map((p) => new THREE.Vector2(p[0], -p[1])))).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb9c4cf, roughness: 0.55 }))
   pond.position.y = WATER
   scene.add(pond)
@@ -403,7 +415,6 @@ export function createGround(scene: THREE.Scene, snow: Snow) {
     river.position.y = RIVER
     scene.add(river)
   }
-  scene.add(far)
 
   type Heap = { spot: number[]; normal: number[]; uv: number[]; skin: number[]; way: number[]; index: number[] }
   const [heaps, kerbs] = [new Map<string, Heap>(), new Map<string, Heap>()]

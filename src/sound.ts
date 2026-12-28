@@ -3,7 +3,8 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { posts } from './props'
 import type { Car } from './car'
 import type { Sledge } from './sledge'
-import type { Trolley } from './trolley'
+import type { Trolley as Bus } from './trolley'
+import type { Train } from './tram'
 
 const STATIONS = [
   { name: 'Радио «Химмаш» 96,6: ночной синтвейв', beat: 0.142, bar: 16, gain: 0.5, chords: [[45, 57, 60, 64], [41, 57, 60, 65], [48, 55, 60, 64], [43, 55, 59, 62], [45, 57, 60, 64], [41, 57, 60, 65], [50, 57, 62, 65], [40, 56, 59, 64]], lead: [76, 0, 0, 74, 72, 0, 69, 0, 0, 72, 0, 74, 76, 0, 79, 0, 77, 0, 0, 76, 72, 0, 69, 0, 0, 72, 0, 76, 74, 0, 0, 0] },
@@ -19,6 +20,8 @@ const { clamp } = THREE.MathUtils
 type Loop = { source: AudioBufferSourceNode; gain: GainNode }
 type Voice = { filter: BiquadFilterNode; level: GainNode; pan: StereoPannerNode; far: number; closing: number; blocked: boolean; check: number; loops: Record<string, Loop> }
 type Seen = { open: number; pace: number; spark: boolean }
+
+type Trolley = Pick<Bus | Train, 'group' | 'pace' | 'push' | 'open' | 'spark'>
 
 export class Sound {
   private ctx = new AudioContext()
@@ -161,6 +164,21 @@ export class Sound {
       this.shot('horn', far ? this.world : this.cabin, far ? 0.5 / (1 + far / 12) : 0.3, 1, 0, 9, far ? 14000 / (1 + far / 20) : 7000, side)
     })
     addEventListener('thump', (e) => this.shot('snow', this.steps, 0.3 + (e as CustomEvent<number>).detail * 0.5, 0.62, Math.floor(Math.random() * 16) * 0.64, 0.6, 3200))
+    addEventListener('bell', (e) => {
+      const far = (e as CustomEvent<number>).detail
+      if (far > 120) return
+      const now = this.ctx.currentTime
+      for (const beat of [0, 0.16, 0.32, 0.48]) for (const [ratio, level, long] of [[1, 0.5, 0.5], [2.76, 0.32, 0.32], [5.4, 0.2, 0.16], [8.93, 0.1, 0.08]]) {
+        const tone = this.ctx.createOscillator()
+        const gain = this.amp(far ? this.world : this.cabin, 0)
+        tone.frequency.value = 1180 * ratio
+        gain.gain.setValueAtTime((level * 0.32) / (1 + far / 14), now + beat)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + beat + long)
+        tone.connect(gain)
+        tone.start(now + beat)
+        tone.stop(now + beat + long)
+      }
+    })
     addEventListener('fare', () => this.shot('fare', this.ui, 0.6))
     addEventListener('purse', () => this.shot('purse', this.ui, 0.45))
     document.addEventListener('visibilitychange', () => void (document.hidden ? ctx.suspend() : ctx.resume()))
